@@ -38,6 +38,8 @@ jobs:
   windows-build:
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write  # für die Vorab-Version „testversion“
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,3 +59,17 @@ jobs:
           name: OpenMill-Windows
           path: dist/OpenMill/
           retention-days: 30
+      - name: ZIP packen
+        run: Compress-Archive -Path dist/OpenMill -DestinationPath OpenMill-Windows.zip
+      # Vorab-Version „testversion“ mit dem ZIP, ersetzt die vorige.
+      # Download ohne Entwicklerwissen: Seite „Releases“ des Repositorys.
+      - name: Vorab-Version aktualisieren
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete testversion --yes --cleanup-tag || true
+          gh release create testversion OpenMill-Windows.zip --prerelease \
+            --target "$GITHUB_SHA" --title "OpenMill Testversion (Windows)" \
+            --notes "Automatisch gebaut aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). ZIP entpacken, OpenMill.exe starten."
