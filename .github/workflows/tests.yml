@@ -32,3 +32,28 @@ jobs:
         run: mypy
       - name: pytest
         run: pytest
+
+  # Testversion für Windows: Ordner mit OpenMill.exe, ohne Python-Installation lauffähig.
+  # Download unter Actions > Lauf > Artifacts > OpenMill-Windows.
+  windows-build:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installieren
+        run: |
+          python -m pip install --upgrade pip
+          pip install . pyinstaller
+      - name: OpenMill.exe bauen
+        run: >
+          pyinstaller --noconfirm --windowed --name OpenMill
+          --collect-submodules openmill
+          packaging/windows/start_openmill.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenMill-Windows
+          path: dist/OpenMill/
+          retention-days: 30
