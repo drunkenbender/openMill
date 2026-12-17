@@ -32,11 +32,14 @@ def test_geometry_is_saved_and_restored(qtbot: QtBot, tmp_path: Path) -> None:
     first = MainWindow(settings)
     qtbot.addWidget(first)
     first.show()
-    first.resize(900, 650)
+    # Größe innerhalb des Test-Bildschirms (1920×1080) und über der Mindestgröße,
+    # die je nach System-Schrift unterschiedlich ausfällt.
+    first.resize(1500, 820)
+    saved = first.size()
+    assert saved.width() > 1000  # Größe wurde wirklich geändert (Standard 1440×900)
     first.close()  # speichert in closeEvent
 
     second = MainWindow(make_settings(tmp_path))
     qtbot.addWidget(second)
     second.show()
-    assert second.size().width() == 900
-    assert second.size().height() == 650
+    assert second.size() == saved
