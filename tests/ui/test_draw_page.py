@@ -64,8 +64,12 @@ def test_mouse_draw_and_status_bar(qtbot: QtBot, window: MainWindow) -> None:
     canvas = window.canvas
     qtbot.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=screen(window, 0, 0))
     qtbot.mouseMove(canvas, screen(window, 30, 40))
-    assert window.cursor_label.text() == "X 30,000  Y 40,000"
-    assert window.rel_label.text().startswith("Abstand 50,000")
+    # Bildschirmpunkte sind ganzzahlig: bei 2 px/mm bis 0,25 mm Rundung
+    _, x, _, y = window.cursor_label.text().replace(",", ".").split()
+    assert float(x) == pytest.approx(30, abs=0.3) and float(y) == pytest.approx(40, abs=0.3)
+    assert len(x.split(".")[1]) == 3  # 3 Nachkommastellen
+    dist = float(window.rel_label.text().split()[1].replace(",", "."))
+    assert dist == pytest.approx(50, abs=0.5)
     qtbot.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=screen(window, 30, 40))
     assert len(window.project.document.entities) == 1
     # rechte Maustaste: Startpunkt der nächsten Linie zurücknehmen, dann Befehl beenden
