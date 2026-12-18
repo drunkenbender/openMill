@@ -13,6 +13,7 @@ Vorgehen (bewusst einfach gehalten, damit es nachvollziehbar bleibt):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from openmill.core.document import Document
@@ -41,6 +42,8 @@ class ContourResult:
     """Ketten, die sich nicht schließen ließen."""
     messages: list[str] = field(default_factory=list)
     """Deutsche Meldungen zu offenen Ketten."""
+    sources: dict[str, list[str]] = field(default_factory=dict)
+    """Zu jeder Kontur (ID) die IDs der Elemente, aus denen sie besteht."""
 
 
 @dataclass
@@ -103,6 +106,7 @@ def build_contours(entities: list[Entity], tol: float = 0.01) -> ContourResult:
                 )
             elif isinstance(e, Polyline):
                 result.contours.append(e)
+            result.sources[result.contours[-1].id] = [e.id]
             continue
         segs = [s for s in segments_of(e) if s.length() > 0.0]
         if segs:
@@ -129,6 +133,7 @@ def build_contours(entities: list[Entity], tol: float = 0.01) -> ContourResult:
         closes = gap <= tol and (len(chain) > 1 or chain[0].is_arc)
         if closes:
             result.contours.append(polyline_from_segments(new, first.layer, chain, closed=True))
+            result.sources[new] = list(source_ids)
         else:
             result.open_chains.append(polyline_from_segments(new, first.layer, chain, closed=False))
             result.messages.append(
@@ -145,3 +150,24 @@ def cam_contours(doc: Document, tol: float = 0.01) -> ContourResult:
     Elemente auf Ebenen mit ``construction=True`` werden nie gefräst (M2.7).
     """
     return build_contours(doc.cam_entities(), tol)
+
+
+def contour_of(entities: Sequence[Entity], entity_id: str, tol: float = 0.01) -> tuple[
+    Polyline, list[str]
+] | None:
+    """Geschlossene Kontur, zu der das Element ``entity_id`` gehört.
+
+    Ein geschlossenes Element (Kreis, geschlossene Polylinie) ist selbst die
+    Kontur; Linien und Bögen, die zusammen eine geschlossene Kette bilden,
+    zählen als eine Kontur. Liefert (Kontur, IDs der beteiligten Elemente).
+    """
+    target = next((e for e in entities if e.id == entity_id), None)
+    if target is None:
+        return None
+    pool = [target] if is_closed(target) else [e for e in entities if not is_closed(e)]
+    res = build_contours(pool, tol)
+    for c in res.contours:
+        ids = res.sources.get(c.id, [])
+        if entity_id in ids:
+            return c, ids
+    return None

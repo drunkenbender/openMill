@@ -37,7 +37,7 @@ from PySide6.QtWidgets import QWidget
 
 from openmill.cam.toolpath import ArcXY, Rapid, Toolpath
 from openmill.core.document import Document
-from openmill.core.entities import Circle, Entity, Line, bbox, segments_of
+from openmill.core.entities import Circle, Entity, Line, Polyline, bbox, segments_of
 from openmill.core.selection import grips, move_grip, pick, select_in_box
 from openmill.core.snap import SnapMode, SnapResult, snap
 from openmill.core.vec import Vec2
@@ -77,6 +77,9 @@ COLOR_STOCK = QColor("#d9a066")
 COLOR_FEED = QColor("#3fa7ff")
 COLOR_FEED_ACTIVE = QColor("#ffb000")
 COLOR_RAPID = QColor("#ff5252")
+MAX_POLY_GRIPS = 12
+"""Polylinien mit mehr Stützpunkten (z. B. vektorisierte Konturen) zeigen keine
+Griffe: Hunderte Kästchen sähen aus wie lauter einzelne Stücke."""
 SNAP_PX = 10.0
 """Fangradius in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
 MARK_PX = 6.0
@@ -375,7 +378,7 @@ class Canvas(QWidget):
         for e in self.doc.selectable_entities():
             if e.id not in self.selected:
                 continue
-            for i, g in enumerate(grips(e)):
+            for i, g in enumerate(visible_grips(e)):
                 sx, sy = self.view.to_screen(g)
                 if abs(sx - pos.x()) <= GRIP_PX + 2 and abs(sy - pos.y()) <= GRIP_PX + 2:
                     return e.id, i
@@ -483,7 +486,7 @@ class Canvas(QWidget):
                 continue
             if e.id in self.selected:
                 p.setPen(sel_pen)
-                grip_list.extend(grips(e))
+                grip_list.extend(visible_grips(e))
             else:
                 p.setPen(cons_pen if e.layer in construction else normal_pen)
             p.drawPath(self._path(e))
@@ -679,3 +682,10 @@ def snap_name(kind: SnapMode) -> str:
 
 def _dist(a: QPointF, b: QPointF) -> float:
     return math.hypot(a.x() - b.x(), a.y() - b.y())
+
+
+def visible_grips(e: Entity) -> list[Vec2]:
+    """Griffe, die an einem ausgewählten Element gezeigt werden."""
+    if isinstance(e, Polyline) and len(e.vertices) > MAX_POLY_GRIPS:
+        return []
+    return grips(e)

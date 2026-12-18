@@ -194,8 +194,7 @@ class DrawPage(QWidget):
             self.message.emit(texts.MSG_NEED_SELECTION.format(what=spec.title))
             return
         tool = spec.make(self.context())
-        if spec.instant:
-            assert isinstance(tool, InstantTool)
+        if isinstance(tool, InstantTool):  # z. B. Verbinden, boolesch mit Auswahl
             tool.execute()
             self.canvas.update()
             return

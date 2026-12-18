@@ -179,6 +179,7 @@ LAYER_COL_TIPS = (
 PROP_NONE = "Nichts ausgewählt."
 PROP_MANY = "{count} Elemente ausgewählt."
 PROP_TYPE = {"Line": "Linie", "Arc": "Bogen", "Circle": "Kreis", "Polyline": "Polylinie"}
+PROP_CLOSED_CONTOUR = "Geschlossene Kontur (ein Objekt)"
 PROP_LAYER = "Ebene"
 PROP_START = "Anfang"
 PROP_END = "Ende"
