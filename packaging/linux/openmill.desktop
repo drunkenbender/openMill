@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenMill
+GenericName=CAD/CAM
+Comment=Zeichnen, Fräsbahnen und G-Code für die Lehrwerkstatt
+Exec=openmill %f
+Icon=openmill
+Terminal=false
+Categories=Graphics;Engineering;
+MimeType=application/x-openmill-project;
+Keywords=CAD;CAM;CNC;G-Code;Fräsen;

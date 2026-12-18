@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openmill"
-version = "0.1.0"
+version = "0.9.0"
 description = "CAD/CAM für die Lehrwerkstatt: Zeichnen, Bild vektorisieren, Fräsbahnen, Haas-G-Code"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -39,7 +39,7 @@ openmill = "openmill.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-openmill = ["py.typed", "post/templates/*.j2", "data/*.json", "data/*/*.json"]
+openmill = ["py.typed", "post/templates/*.j2", "data/*.json", "data/*/*.json", "data/examples/*.omp", "data/icons/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

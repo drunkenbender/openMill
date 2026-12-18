@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Dateityp .omp (OpenMill-Projekt) für Linux-Dateimanager -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-openmill-project">
+    <comment>OpenMill-Projekt</comment>
+    <glob pattern="*.omp"/>
+    <icon name="openmill"/>
+  </mime-type>
+</mime-info>

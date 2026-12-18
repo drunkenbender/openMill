@@ -32,6 +32,7 @@ MENU_FILE = "&Datei"
 MENU_HELP = "&Hilfe"
 ACTION_QUIT = "&Beenden"
 ACTION_ABOUT = "Ü&ber OpenMill"
+ACTION_EXAMPLE = "&Beispielprojekt öffnen"
 ABOUT_TEXT = (
     "<b>OpenMill</b> {version}<br>"
     "CAD/CAM für die Lehrwerkstatt: Zeichnen, Bild vektorisieren, Fräsbahnen, "
