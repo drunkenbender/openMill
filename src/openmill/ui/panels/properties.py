@@ -76,6 +76,8 @@ class PropertiesPanel(QWidget):
             return
         e = chosen[0]
         name = texts.PROP_TYPE.get(type(e).__name__, type(e).__name__)
+        if isinstance(e, Polyline) and e.closed:
+            name = texts.PROP_CLOSED_CONTOUR  # ein Objekt, auch mit vielen Punkten
         layer = doc.layer(e.layer).name
         rows = "".join(
             f"<tr><td style='color:#6b7280;padding-right:8px'>{k}</td><td>{v}</td></tr>"

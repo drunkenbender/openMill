@@ -1,8 +1,8 @@
 """Reiter „3 Zeichnen“: Werkzeugleiste, Zeichenfläche und Eingabezeile (M2).
 
-Werkzeugleiste: ein Knopf je Gruppe (Linie, Kreis, Bogen, Rechteck, Formen).
-Ein Klick auf den Knopf startet die zuletzt benutzte Variante, der Pfeil
-daneben öffnet das Aufklappmenü mit allen Varianten.
+Werkzeugleisten: je Gruppe (Linie, Kreis, Bogen, Rechteck, Formen, Ändern,
+Trimmen, Kontur) eine verschiebbare Leiste mit einem Symbol je Befehl. Das
+Hauptfenster setzt sie oben ein, die Fangleiste unten.
 
 Eingabezeile: Aufforderung des Befehls, Felder X und Y sowie ein freies Feld
 für Punkte (``30,40``, ``@10,0``, ``@50<90``) und Zahlen (Radius, Länge …).
@@ -12,25 +12,24 @@ Jeder Punkt lässt sich so auch ohne Maus eingeben.
 from __future__ import annotations
 
 from PySide6.QtCore import QSettings, Qt, Signal
-from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMenu,
     QPushButton,
     QToolBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
-    QWidgetAction,
 )
 
 from openmill.core.document import Document
 from openmill.core.vec import Vec2
 from openmill.ui import texts
 from openmill.ui.canvas import Canvas
+from openmill.ui.icons import icon, short_label
 from openmill.ui.snap_bar import SnapBar
 from openmill.ui.tools.base import ToolContext, ToolSpec
 from openmill.ui.tools.catalog import GROUPS, TOOLS, tool_by_key
@@ -42,6 +41,8 @@ class DrawPage(QWidget):
 
     message = Signal(str)
     """Meldung für die Statuszeile."""
+    activated = Signal()
+    """Ein Zeichenbefehl wurde gewählt (Hauptfenster wechselt zu „3 Zeichnen“)."""
 
     def __init__(
         self, doc: Document, settings: QSettings, parent: QWidget | None = None
@@ -52,16 +53,14 @@ class DrawPage(QWidget):
         self.snap_bar = SnapBar(settings)
         self.canvas.snap_source = self.snap_bar
         self.current_spec: ToolSpec | None = None
-        self._group_buttons: dict[str, QToolButton] = {}
+        self.tool_actions: dict[str, QAction] = {}
 
-        self.toolbar = self._build_toolbar()
+        self.toolbars = self._build_toolbars()
         input_bar = self._build_input_bar()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self.toolbar)
-        layout.addWidget(self.snap_bar)
         layout.addWidget(self.canvas, 1)
         layout.addWidget(input_bar)
 
@@ -81,56 +80,61 @@ class DrawPage(QWidget):
         self._update_prompt()
 
     # --- Aufbau -------------------------------------------------------------------
-    def _build_toolbar(self) -> QToolBar:
-        bar = QToolBar()
-        bar.setObjectName("draw_toolbar")
-        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        self.select_action = QAction(texts.TOOL_SELECT, self)
+    def _build_toolbars(self) -> list[QToolBar]:
+        """Je Gruppe eine verschiebbare Leiste, jeder Befehl ein eigener Knopf.
+
+        Das Hauptfenster setzt die Leisten oben ein (wie die Gruppen im
+        alphaCAM-Menüband); man kann sie verschieben, abdocken und ausblenden.
+        """
+        self.tool_group = QActionGroup(self)
+        self.tool_group.setExclusive(True)
+        self.select_action = QAction(icon("select"), texts.TOOL_SELECT, self)
+        self.select_action.setObjectName("tool_select")
         self.select_action.setCheckable(True)
         self.select_action.setChecked(True)
-        self.select_action.triggered.connect(self.select_mode)
-        bar.addAction(self.select_action)
-        bar.addSeparator()
+        self.select_action.setToolTip(texts.TOOL_SELECT + " (Esc)")
+        self.select_action.triggered.connect(self._select_triggered)
+        self.tool_group.addAction(self.select_action)
+        bars: list[QToolBar] = []
         for group in GROUPS:
-            specs = [s for s in TOOLS if s.group == group]
-            button = QToolButton()
-            button.setObjectName(f"group_{group}")
-            button.setText(group)
-            button.setCheckable(True)
-            button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-            button.setProperty("spec_key", specs[0].key)
-            menu = QMenu(button)
-            for spec in specs:
-                action = menu.addAction(spec.title)
+            bar = QToolBar(texts.BAR_TITLES.get(group, group), self)
+            bar.setObjectName(f"bar_{texts.BAR_KEYS.get(group, group)}")
+            if group == texts.GROUP_LINE:
+                bar.addAction(self.select_action)
+                bar.addSeparator()
+            for spec in (s for s in TOOLS if s.group == group):
+                action = QAction(icon(spec.key), short_label(spec.key, spec.title), self)
+                action.setObjectName(f"tool_{spec.key}")
+                action.setToolTip(spec.title)
                 action.setData(spec.key)
+                if not spec.instant:
+                    action.setCheckable(True)
+                    self.tool_group.addAction(action)
                 action.triggered.connect(lambda _=False, k=spec.key: self.start_tool(k))
-            button.setMenu(menu)
-            button.clicked.connect(
-                lambda _=False, b=button: self.start_tool(str(b.property("spec_key")))
-            )
-            button.setToolTip(", ".join(s.title for s in specs))
-            bar.addWidget(button)
-            self._group_buttons[group] = button
-            if group == texts.GROUP_SHAPES:
-                bar.addSeparator()  # danach: Bearbeiten
-        # Optionen der booleschen Operationen stehen unten im Menü „Kontur“
-        contour_menu = self._group_buttons[texts.GROUP_CONTOUR].menu()
-        assert contour_menu is not None
-        contour_menu.addSeparator()
-        self.keep_originals = QAction(texts.KEEP_ORIGINALS, self)
-        self.keep_originals.setCheckable(True)
-        self.keep_originals.setToolTip(texts.KEEP_ORIGINALS_TIP)
-        contour_menu.addAction(self.keep_originals)
-        self.corner_radius = QDoubleSpinBox()
-        self.corner_radius.setPrefix(texts.CORNER_RADIUS + " ")
-        self.corner_radius.setSuffix(" mm")
-        self.corner_radius.setRange(0.0, 1000.0)
-        self.corner_radius.setDecimals(2)
-        self.corner_radius.setToolTip(texts.CORNER_RADIUS_TIP)
-        radius_action = QWidgetAction(contour_menu)
-        radius_action.setDefaultWidget(self.corner_radius)
-        contour_menu.addAction(radius_action)
-        return bar
+                bar.addAction(action)
+                self.tool_actions[spec.key] = action
+            if group == texts.GROUP_CONTOUR:
+                bar.addSeparator()
+                self.keep_originals = QAction(icon("keep_originals"), texts.KEEP_ORIGINALS_SHORT,
+                                              self)
+                self.keep_originals.setObjectName("keep_originals")
+                self.keep_originals.setCheckable(True)
+                self.keep_originals.setToolTip(texts.KEEP_ORIGINALS_TIP)
+                bar.addAction(self.keep_originals)
+                self.corner_radius = QDoubleSpinBox()
+                self.corner_radius.setObjectName("corner_radius")
+                self.corner_radius.setPrefix("R ")
+                self.corner_radius.setSuffix(" mm")
+                self.corner_radius.setRange(0.0, 1000.0)
+                self.corner_radius.setDecimals(2)
+                self.corner_radius.setToolTip(texts.CORNER_RADIUS_TIP)
+                bar.addWidget(self.corner_radius)
+            bars.append(bar)
+        return bars
+
+    def _select_triggered(self) -> None:
+        self.activated.emit()
+        self.select_mode()
 
     def _build_input_bar(self) -> QWidget:
         bar = QWidget()
@@ -190,30 +194,25 @@ class DrawPage(QWidget):
     def start_tool(self, key: str) -> None:
         """Zeichenbefehl über seinen Kurznamen starten."""
         spec = tool_by_key(key)
+        self.activated.emit()
         if spec.needs_selection and not self.canvas.selected:
             self.message.emit(texts.MSG_NEED_SELECTION.format(what=spec.title))
+            self.select_mode()
             return
         tool = spec.make(self.context())
-        if spec.instant:
-            assert isinstance(tool, InstantTool)
+        if isinstance(tool, InstantTool):  # z. B. Verbinden, boolesch mit Auswahl
             tool.execute()
             self.canvas.update()
+            self.select_mode()
             return
         self.current_spec = spec
-        button = self._group_buttons[spec.group]
-        button.setProperty("spec_key", key)  # Knopf merkt sich die letzte Variante
-        button.setText(spec.title.split(":")[0] if ":" in spec.title else spec.title)
-        for b in self._group_buttons.values():
-            b.setChecked(b is button)
-        self.select_action.setChecked(False)
+        self.tool_actions[key].setChecked(True)
         self.canvas.set_tool(tool)
         self.input.setFocus()
 
     def select_mode(self) -> None:
         """Zurück zum Auswählen."""
         self.current_spec = None
-        for b in self._group_buttons.values():
-            b.setChecked(False)
         self.select_action.setChecked(True)
         self.canvas.set_tool(None)
         self._update_prompt()

@@ -164,7 +164,7 @@ class ToolsPage(QWidget):
         self.spindle = _combo(SPINDLE_DIRECTIONS, texts.SPINDLE_NAMES)
         self.coolant = _combo(COOLANT_MODES, texts.COOLANT_NAMES)
         form.addRow(texts.TOOL_NUMBER, self.number)
-        form.addRow(texts.TOOL_OFFSET, self.offset)
+        form.addRow(texts.TOOLLIB_OFFSET, self.offset)
         form.addRow(texts.TOOL_NAME, self.name)
         form.addRow(texts.TOOL_TYPE, self.type)
         form.addRow(texts.TOOL_SPINDLE, self.spindle)

@@ -147,3 +147,48 @@ def test_join_and_reverse_instant() -> None:
     rev, _ = make("reverse", doc, selection=[joined.id])
     assert isinstance(rev, InstantTool) and rev.execute()
     assert doc.entities[0].vertices[0][0] == Vec2(10, 10)  # type: ignore[union-attr]
+
+
+def test_boolean_with_two_selected_contours_runs_at_once() -> None:
+    """Zwei Konturen auswählen, dann „Vereinigen“: sofort fertig (wie alphaCAM)."""
+    doc = Document()
+    a = c.rectangle(Vec2(0, 0), Vec2(10, 10), "L1")
+    b = c.rectangle(Vec2(5, 0), Vec2(15, 10), "L1")
+    doc.add(a)
+    doc.add(b)
+    tool, _ = make("union", doc, selection=[a.id, b.id])
+    assert isinstance(tool, InstantTool)
+    assert tool.execute()
+    (result,) = doc.entities
+    assert area(result) == pytest.approx(150)
+
+
+def test_boolean_difference_preselected_largest_minus_rest() -> None:
+    doc = Document()
+    big = c.rectangle(Vec2(0, 0), Vec2(40, 20), "L1")
+    doc.add(Circle("k1", "L1", Vec2(10, 10), 3))
+    doc.add(big)
+    doc.add(Circle("k2", "L1", Vec2(30, 10), 3))
+    tool, _ = make("difference", doc, selection=["k1", big.id, "k2"])
+    assert isinstance(tool, InstantTool) and tool.execute()
+    # Ergebnis: Außenkontur plus zwei Löcher (als eigene geschlossene Konturen)
+    areas = sorted(area(e) for e in doc.entities)
+    assert len(areas) == 3
+    assert areas[-1] == pytest.approx(800)
+    assert areas[0] == pytest.approx(math.pi * 9, rel=1e-2)
+
+
+def test_boolean_accepts_closed_chain_of_lines() -> None:
+    """Ein Quadrat aus vier einzelnen Linien zählt als Kontur."""
+    doc = Document()
+    pts = [Vec2(0, 0), Vec2(10, 0), Vec2(10, 10), Vec2(0, 10)]
+    for i in range(4):
+        doc.add(Line(f"l{i}", "L1", pts[i], pts[(i + 1) % 4]))
+    doc.add(c.rectangle(Vec2(5, 5), Vec2(15, 15), "L1"))
+    tool, _ = make("union", doc)
+    tool.click(Vec2(5, 0))  # auf Linie l0
+    tool.click(Vec2(15, 10))
+    (result,) = doc.entities
+    assert area(result) == pytest.approx(175)
+    doc.undo()
+    assert len(doc.entities) == 5

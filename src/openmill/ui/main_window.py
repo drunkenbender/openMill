@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QSettings, Qt
+from PySide6.QtCore import QByteArray, QSettings, QSize, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QDockWidget,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QTabWidget,
+    QToolBar,
     QVBoxLayout,
     QWidget,
 )
@@ -41,6 +42,7 @@ from openmill.ui.data_store import DataStore
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from openmill.ui.draw_page import DrawPage
 from openmill.ui.gcode_page import GcodePage
+from openmill.ui.icons import icon
 from openmill.ui.operations_model import OperationsModel
 from openmill.ui.operations_page import OperationsPage
 from openmill.ui.panels.layers import LayersPanel
@@ -57,6 +59,9 @@ EXAMPLE_PROJECT = default_data_dir() / "examples" / "Beispiel_Shadowboard.omp"
 _KEY_GEOMETRY = "main_window/geometry"
 _KEY_STATE = "main_window/state"
 _KEY_LAST_DIR = "files/last_dir"
+_KEY_TOOLBAR_TEXT = "main_window/toolbar_text"
+TOOLBAR_ICON = 28
+"""Symbolgröße der Werkzeugleisten in Pixel."""
 PROJECT_TAB = 0
 """Index des Reiters „1 Projekt & Rohteil“."""
 VECTORIZE_TAB = 1
@@ -154,6 +159,7 @@ class MainWindow(QMainWindow):
         )
 
         self._build_menus()
+        self._build_toolbars()
         self._build_status_bar()
         self._connect()
         self._restore_settings()
@@ -169,9 +175,10 @@ class MainWindow(QMainWindow):
         return dock
 
     def _action(
-        self, text: str, slot: object, shortcut: QKeySequence | QKeySequence.StandardKey | None
+        self, text: str, slot: object, shortcut: QKeySequence | QKeySequence.StandardKey | None,
+        icon_key: str = "",
     ) -> QAction:
-        action = QAction(text, self)
+        action = QAction(icon(icon_key), text, self) if icon_key else QAction(text, self)
         if shortcut is not None:
             action.setShortcut(shortcut)
         action.triggered.connect(slot)
@@ -180,9 +187,12 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         sk = QKeySequence.StandardKey
         file_menu = self.menuBar().addMenu(texts.MENU_FILE)
-        file_menu.addAction(self._action(texts.ACTION_NEW, self.new_project, sk.New))
-        file_menu.addAction(self._action(texts.ACTION_OPEN, self.open_project, sk.Open))
-        file_menu.addAction(self._action(texts.ACTION_SAVE, self.save, sk.Save))
+        self.new_action = self._action(texts.ACTION_NEW, self.new_project, sk.New, "new")
+        self.open_action = self._action(texts.ACTION_OPEN, self.open_project, sk.Open, "open")
+        self.save_action = self._action(texts.ACTION_SAVE, self.save, sk.Save, "save")
+        file_menu.addAction(self.new_action)
+        file_menu.addAction(self.open_action)
+        file_menu.addAction(self.save_action)
         file_menu.addAction(self._action(texts.ACTION_SAVE_AS, self.save_as, sk.SaveAs))
         file_menu.addSeparator()
         file_menu.addAction(self._action(texts.ACTION_IMPORT_DXF, self.import_dxf, None))
@@ -191,8 +201,8 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self._action(texts.ACTION_QUIT, self.close, sk.Quit))
 
         edit_menu = self.menuBar().addMenu(texts.MENU_EDIT)
-        self.undo_action = self._action(texts.ACTION_UNDO, self.undo, sk.Undo)
-        self.redo_action = self._action(texts.ACTION_REDO, self.redo, None)
+        self.undo_action = self._action(texts.ACTION_UNDO, self.undo, sk.Undo, "undo")
+        self.redo_action = self._action(texts.ACTION_REDO, self.redo, None, "redo")
         # Strg+Y ist unter Windows üblich, Strg+Umschalt+Z unter Linux: beide gehen.
         self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         edit_menu.addAction(self.undo_action)
@@ -206,8 +216,16 @@ class MainWindow(QMainWindow):
                                          sk.SelectAll))
 
         view_menu = self.menuBar().addMenu(texts.MENU_VIEW)
-        view_menu.addAction(self._action(texts.ACTION_ZOOM_ALL, self.canvas.zoom_all,
-                                         QKeySequence("Ctrl+0")))
+        self.zoom_action = self._action(texts.ACTION_ZOOM_ALL, self.canvas.zoom_all,
+                                        QKeySequence("Ctrl+0"), "zoom_all")
+        view_menu.addAction(self.zoom_action)
+        view_menu.addSeparator()
+        self.toolbars_menu = view_menu.addMenu(texts.MENU_TOOLBARS)
+        self.text_under_action = QAction(texts.ACTION_TOOLBAR_TEXT, self)
+        self.text_under_action.setCheckable(True)
+        self.text_under_action.toggled.connect(self._set_toolbar_text)
+        view_menu.addAction(self.text_under_action)
+        view_menu.addAction(self._action(texts.ACTION_TOOLBARS_RESET, self.reset_toolbars, None))
 
         extras_menu = self.menuBar().addMenu(texts.MENU_EXTRAS)
         extras_menu.addAction(self._action(texts.ACTION_SHORTCUTS, self.edit_shortcuts, None))
@@ -215,6 +233,90 @@ class MainWindow(QMainWindow):
         help_menu = self.menuBar().addMenu(texts.MENU_HELP)
         help_menu.addAction(self._action(texts.ACTION_EXAMPLE, self.open_example, None))
         help_menu.addAction(self._action(texts.ACTION_ABOUT, self._show_about, None))
+
+    def _toolbar(self, title: str, name: str) -> QToolBar:
+        bar = QToolBar(title, self)
+        bar.setObjectName(name)  # nötig, damit saveState die Lage speichert
+        bar.setIconSize(QSize(TOOLBAR_ICON, TOOLBAR_ICON))
+        return bar
+
+    def _build_toolbars(self) -> None:
+        """Verschiebbare Werkzeugleisten, angeordnet wie das alphaCAM-Menüband.
+
+        Oben in drei Reihen: Datei und Zeichnen (Linien, Kreise, Bögen);
+        Rechtecke, Formen, Ändern, Trimmen; Kontur und NC. Unten: Fangfunktionen.
+        Lage, Sichtbarkeit und Abdocken merkt sich das Programm.
+        """
+        top = Qt.ToolBarArea.TopToolBarArea
+        file_bar = self._toolbar(texts.BAR_FILE, "bar_file")
+        for a in (self.new_action, self.open_action, self.save_action, None,
+                  self.undo_action, self.redo_action, None, self.zoom_action):
+            if a is None:
+                file_bar.addSeparator()
+            else:
+                file_bar.addAction(a)
+        self.addToolBar(top, file_bar)
+        bars = self.draw_page.toolbars  # Linie, Kreis, Bogen, Rechteck, Formen, Ändern, …
+        for i, bar in enumerate(bars):
+            bar.setIconSize(QSize(TOOLBAR_ICON, TOOLBAR_ICON))
+            if i in (3, 7):  # drei Reihen, passt auch auf 1440 Pixel Breite
+                self.addToolBarBreak(top)
+            self.addToolBar(top, bar)
+        nc_bar = self._toolbar(texts.BAR_NC, "bar_nc")
+        self.nc_actions: dict[str, QAction] = {}
+        for key, text, tip, slot in (
+            ("tools", texts.NC_TOOLS, texts.NC_TOOLS_TIP,
+             lambda: self.tabs.setCurrentIndex(TOOLS_TAB)),
+            ("pocket", texts.NC_POCKET, texts.NC_POCKET_TIP, lambda: self.new_operation("pocket")),
+            ("profile", texts.NC_PROFILE, texts.NC_PROFILE_TIP,
+             lambda: self.new_operation("profile")),
+            ("compute_all", texts.NC_COMPUTE, texts.NC_COMPUTE_TIP, self.ops_model.compute_stale),
+            ("simulation", texts.NC_SIM, texts.NC_SIM_TIP,
+             lambda: self.tabs.setCurrentIndex(SIM_TAB)),
+            ("gcode", texts.NC_GCODE, texts.NC_GCODE_TIP,
+             lambda: self.tabs.setCurrentIndex(GCODE_TAB)),
+        ):
+            action = QAction(icon(key), text, self)
+            action.setObjectName(f"nc_{key}")
+            action.setToolTip(tip)
+            action.triggered.connect(slot)
+            nc_bar.addAction(action)
+            self.nc_actions[key] = action
+            if key in ("tools", "compute_all"):
+                nc_bar.addSeparator()
+        self.addToolBar(top, nc_bar)
+        snap = self.draw_page.snap_bar
+        snap.setIconSize(QSize(TOOLBAR_ICON, TOOLBAR_ICON))
+        self.addToolBar(Qt.ToolBarArea.BottomToolBarArea, snap)
+        self.toolbars = [file_bar, *bars, nc_bar, snap]
+        for bar in self.toolbars:
+            self.toolbars_menu.addAction(bar.toggleViewAction())
+        self.draw_page.activated.connect(lambda: self.tabs.setCurrentIndex(DRAW_TAB))
+        self._default_state = self.saveState()
+        text_under = self._settings.value(_KEY_TOOLBAR_TEXT, True)
+        self.text_under_action.setChecked(str(text_under).lower() in ("true", "1"))
+        self._set_toolbar_text(self.text_under_action.isChecked())
+
+    def _set_toolbar_text(self, on: bool) -> None:
+        """Beschriftung unter den Symbolen (wie alphaCAM) oder nur Symbole."""
+        style = (Qt.ToolButtonStyle.ToolButtonTextUnderIcon if on
+                 else Qt.ToolButtonStyle.ToolButtonIconOnly)
+        for bar in getattr(self, "toolbars", []):
+            bar.setToolButtonStyle(style)
+        self._settings.setValue(_KEY_TOOLBAR_TEXT, on)
+
+    def reset_toolbars(self) -> None:
+        """Alle Leisten wieder an ihren Anfangsplatz und einblenden."""
+        self.restoreState(self._default_state)
+        for bar in self.toolbars:
+            bar.setVisible(True)
+
+    def new_operation(self, kind: str) -> None:
+        """Tasche/Kontur aus der Leiste: nimmt die Auswahl der Zeichnung mit."""
+        if self.tabs.currentIndex() != OPS_TAB:
+            self.operations_page.canvas.set_selection(set(self.canvas.selected))
+        if self.operations_page.create_op(kind) is not None:
+            self.tabs.setCurrentIndex(OPS_TAB)
 
     def _build_status_bar(self) -> None:
         bar = self.statusBar()

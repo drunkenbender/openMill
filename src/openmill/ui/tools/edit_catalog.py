@@ -18,10 +18,11 @@ from __future__ import annotations
 from dataclasses import replace
 
 from openmill.core import boolean, edit
+from openmill.core.contours import build_contours, contour_of
 from openmill.core.edit import Affine2
-from openmill.core.entities import Arc, Circle, Entity, Line, is_closed
+from openmill.core.entities import Arc, Circle, Entity, Line, Polyline, is_closed
 from openmill.core.offset import offset
-from openmill.core.polygon import closed_polyline, contains
+from openmill.core.polygon import closed_polyline, contains, signed_area
 from openmill.core.units import new_id
 from openmill.core.vec import Vec2
 from openmill.ui import texts
@@ -346,27 +347,77 @@ def _round_corners(polys: list, r: float) -> list:  # type: ignore[type-arg]
     return result
 
 
+def _contour_at(ctx: ToolContext, e: Entity) -> tuple[Polyline, list[str]] | None:
+    """Geschlossene Kontur des angeklickten Elements (auch Kette aus Linien/Bögen)."""
+    return contour_of(ctx.doc.entities, e.id)
+
+
+def _fold(op: object) -> object:
+    """Mehrere Konturen nacheinander verrechnen (Differenz: a minus alle b auf einmal)."""
+    if op is boolean.difference:
+        return op
+
+    def run(a: list[Polyline], b: list[Polyline]) -> list[Polyline]:
+        acc = a
+        for c in b:
+            acc = op(acc, [c])  # type: ignore[operator]
+        return acc
+
+    return run
+
+
+def _run_boolean(
+    ctx: ToolContext, op: object, a: list[Polyline], b: list[Polyline], remove: list[str],
+    layer: str,
+) -> Edit:
+    result: list[Polyline] = op(a, b)  # type: ignore[operator]
+    result = _round_corners(result, ctx.corner_radius)
+    if not result:
+        raise ValueError("Das Ergebnis ist leer.")
+    new: list[Entity] = [replace(p, id=new_id(), layer=layer) for p in result]
+    return Edit([] if ctx.keep_originals else remove, new)
+
+
 def _boolean(ctx: ToolContext, title: str, op: object, second_prompt: str) -> Tool:
+    """Boolesche Operation.
+
+    Sind beim Start schon mindestens zwei geschlossene Konturen ausgewählt, wird
+    sofort gerechnet (Differenz: größte Kontur minus alle anderen). Sonst nach
+    zwei Konturen fragen. Als Kontur zählt auch eine geschlossene Kette aus
+    einzelnen Linien und Bögen.
+    """
+    selected = _selected(ctx)
+    if len(selected) >= 2:
+        found = build_contours(selected)
+        if len(found.contours) >= 2:
+            contours = sorted(found.contours, key=lambda c: -abs(signed_area(c)))
+
+            def run(_src: list[Entity]) -> Edit:
+                remove = [i for c in contours for i in found.sources.get(c.id, [])]
+                return _run_boolean(ctx, _fold(op), contours[:1], contours[1:], remove,
+                                    selected[0].layer)
+
+            return InstantTool(ctx, title, run)
+
     def build(v: Values, _layer: str) -> Edit:
         ea = _current(ctx, _picked(v, 0).entity)
         eb = _current(ctx, _picked(v, 1).entity)
-        if ea.id == eb.id:
+        ca, cb = _contour_at(ctx, ea), _contour_at(ctx, eb)
+        if ca is None or cb is None:
+            raise ValueError("Bitte zwei geschlossene Konturen anklicken.")
+        if set(ca[1]) & set(cb[1]):
             raise ValueError("Bitte zwei verschiedene Konturen anklicken.")
-        a, b = closed_polyline(ea), closed_polyline(eb)
-        result = op([a], [b])  # type: ignore[operator]
-        result = _round_corners(result, ctx.corner_radius)
-        if not result:
-            raise ValueError("Das Ergebnis ist leer.")
-        new = [replace(p, id=new_id(), layer=ea.layer) for p in result]
-        remove = [] if ctx.keep_originals else [ea.id, eb.id]
-        return Edit(remove, new)
+        return _run_boolean(ctx, op, [ca[0]], [cb[0]], ca[1] + cb[1], ea.layer)
+
+    def accept(e: Entity) -> bool:
+        return is_closed(e) or _contour_at(ctx, e) is not None
 
     return StepTool(
         ctx,
         title,
         [
-            Step("pick", texts.P_PICK_A, accept=_closed_entity),
-            Step("pick", second_prompt, accept=_closed_entity),
+            Step("pick", texts.P_PICK_A, accept=accept),
+            Step("pick", second_prompt, accept=accept),
         ],
         build,
     )

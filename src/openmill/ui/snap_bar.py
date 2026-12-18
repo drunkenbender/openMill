@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QDoubleSpinBox, QLabel, QSpinBox, QToolBar, QWidge
 
 from openmill.core.snap import AUTO_MODES, Restrict, SnapMode
 from openmill.ui import texts
+from openmill.ui.icons import icon
 from openmill.ui.shortcuts import apply_keys, label, load_keys
 
 MODE_OF: dict[str, SnapMode] = {
@@ -47,7 +48,7 @@ class SnapBar(QToolBar):
         self.setObjectName("snap_bar")
         self.actions_by_name: dict[str, QAction] = {}
         for name in ORDER:
-            action = QAction(label(name), self)
+            action = QAction(icon(f"snap_{name}"), label(name), self)
             action.setObjectName(f"snap_{name}")
             action.setCheckable(True)
             action.setChecked(name in DEFAULT_ON)
