@@ -1,0 +1,133 @@
+{
+  "format_version": 1,
+  "name": "Quadrat",
+  "units": "mm",
+  "machine": "haas",
+  "stock": {
+    "type": "box",
+    "size": [100, 100, 20],
+    "origin": "bottom_left",
+    "material": "MDF"
+  },
+  "layers": [
+    {
+      "id": "L1",
+      "name": "Konturen",
+      "visible": true,
+      "locked": false,
+      "construction": false
+    },
+    {
+      "id": "L2",
+      "name": "Hilfslinien",
+      "visible": true,
+      "locked": false,
+      "construction": true
+    }
+  ],
+  "entities": [
+    {
+      "id": "aec16e5aa9c04bd9bb1a758ac485cc6f",
+      "layer": "L1",
+      "type": "polyline",
+      "closed": true,
+      "vertices": [
+        {
+          "p": [25, 25],
+          "bulge": 0
+        },
+        {
+          "p": [75, 25],
+          "bulge": 0
+        },
+        {
+          "p": [75, 75],
+          "bulge": 0
+        },
+        {
+          "p": [25, 75],
+          "bulge": 0
+        }
+      ]
+    },
+    {
+      "id": "kreis",
+      "layer": "L1",
+      "type": "circle",
+      "center": [12, 88],
+      "radius": 6
+    }
+  ],
+  "operations": [
+    {
+      "id": "op1",
+      "name": "Tasche",
+      "enabled": true,
+      "type": "pocket",
+      "tool": "T01",
+      "geometry": [
+        "aec16e5aa9c04bd9bb1a758ac485cc6f"
+      ],
+      "depth": -6,
+      "stepdown": 6,
+      "stepover_pct": 40,
+      "stock_to_leave": 0.0,
+      "direction": "climb",
+      "entry": {
+        "type": "helix",
+        "radius": 3,
+        "angle": 3
+      },
+      "clearance": 3,
+      "safe_z": 10
+    },
+    {
+      "id": "op2",
+      "name": "Bohrung",
+      "enabled": true,
+      "type": "pocket",
+      "tool": "T02",
+      "geometry": [
+        "kreis"
+      ],
+      "depth": -4,
+      "stepdown": 4,
+      "stepover_pct": 40,
+      "stock_to_leave": 0.0,
+      "direction": "climb",
+      "entry": {
+        "type": "helix",
+        "radius": 3,
+        "angle": 3
+      },
+      "clearance": 3,
+      "safe_z": 10
+    },
+    {
+      "id": "op3",
+      "name": "Kontur",
+      "enabled": true,
+      "type": "profile",
+      "tool": "T02",
+      "geometry": [
+        "aec16e5aa9c04bd9bb1a758ac485cc6f"
+      ],
+      "side": "inside",
+      "depth": -6,
+      "stepdown": 3,
+      "stock_to_leave": 0.0,
+      "direction": "climb",
+      "lead_in": {
+        "type": "arc",
+        "radius": 2
+      },
+      "tabs": {
+        "count": 0,
+        "width": 6,
+        "height": 2
+      },
+      "clearance": 3,
+      "safe_z": 10
+    }
+  ]
+}

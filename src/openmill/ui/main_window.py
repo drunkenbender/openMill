@@ -39,6 +39,7 @@ from openmill.ui import texts
 from openmill.ui.data_store import DataStore
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from openmill.ui.draw_page import DrawPage
+from openmill.ui.gcode_page import GcodePage
 from openmill.ui.operations_model import OperationsModel
 from openmill.ui.operations_page import OperationsPage
 from openmill.ui.panels.layers import LayersPanel
@@ -46,6 +47,7 @@ from openmill.ui.panels.operations import OperationsPanel
 from openmill.ui.panels.properties import PropertiesPanel
 from openmill.ui.project_page import ProjectPage
 from openmill.ui.shortcuts import load_keys, save_keys
+from openmill.ui.simulation_page import SimulationPage
 from openmill.ui.tools_page import ToolsPage
 from openmill.ui.vectorize_page import VectorizePage
 
@@ -62,6 +64,10 @@ TOOLS_TAB = 3
 """Index des Reiters „4 Werkzeuge“."""
 OPS_TAB = 4
 """Index des Reiters „5 Bearbeitungen“."""
+SIM_TAB = 5
+"""Index des Reiters „6 Simulation“."""
+GCODE_TAB = 6
+"""Index des Reiters „7 G-Code ausgeben“."""
 
 
 def _placeholder_page() -> QWidget:
@@ -106,6 +112,12 @@ class MainWindow(QMainWindow):
         self.ops_model = OperationsModel(self.project, self.store, self.project_page.machine)
         self.operations_page = OperationsPage(self.project.document, self.ops_model)
         self.operations_panel = OperationsPanel(self.ops_model)
+        self.gcode_page = GcodePage(
+            self.ops_model, self.project_page.machine, lambda: self.project.name, self._last_dir
+        )
+        self.simulation_page = SimulationPage(
+            lambda: self.store.tools, lambda: self.project.stock, self.project_page.machine
+        )
         self._extra_modified = False
         """Bild, Rohteil oder Maschine seit dem Speichern geändert (nicht im Undo der Zeichnung)."""
 
@@ -118,6 +130,8 @@ class MainWindow(QMainWindow):
                 DRAW_TAB: self.draw_page,
                 TOOLS_TAB: self.tools_page,
                 OPS_TAB: self.operations_page,
+                SIM_TAB: self.simulation_page,
+                GCODE_TAB: self.gcode_page,
             }
             page = pages.get(i) or _placeholder_page()
             self.tabs.addTab(page, title)
@@ -224,7 +238,8 @@ class MainWindow(QMainWindow):
         self.draw_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.vectorize_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.vectorize_page.background_changed.connect(self._background_changed)
-        for page in (self.project_page, self.tools_page, self.operations_page):
+        for page in (self.project_page, self.tools_page, self.operations_page,
+                     self.gcode_page, self.simulation_page):
             page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.project_page.stock_changed.connect(self._stock_changed)
         self.project_page.machine_changed.connect(self._machine_changed)
@@ -232,7 +247,12 @@ class MainWindow(QMainWindow):
         self.store.machines_changed.connect(self._show_machine_warning)
         self.ops_model.modified.connect(self._mark_modified)
         self.ops_model.changed.connect(self._show_toolpaths)
+        self.ops_model.changed.connect(self._program_changed)
+        self.tabs.currentChanged.connect(self._tab_changed)
+        self.gcode_page.simulate_requested.connect(self.simulate_gcode)
+        self.simulation_page.project_requested.connect(self.simulate_project)
         self.store.tools_changed.connect(self.operations_panel.refresh)
+        self.store.tools_changed.connect(self._program_changed)
         self.operations_panel.edit_requested.connect(self.edit_operation)
         self.operations_panel.current_changed.connect(self._operation_chosen)
         self.operations_page.current_changed.connect(self.operations_panel.select)
@@ -277,6 +297,7 @@ class MainWindow(QMainWindow):
         self.redo_action.setEnabled(doc.can_redo())
         self._selection_changed()
         self.operations_panel.refresh()  # Kontur geändert → Bahn „veraltet“
+        self._program_changed()
         self._update_title()
 
     def is_modified(self) -> bool:
@@ -286,6 +307,27 @@ class MainWindow(QMainWindow):
     def _show_toolpaths(self) -> None:
         self.canvas.toolpaths = self.ops_model.visible_paths()
         self.canvas.update()
+
+    def _program_changed(self) -> None:
+        """Bearbeitungen, Rohteil oder Maschine geändert: G-Code und Simulation veraltet."""
+        self.gcode_page.mark_stale()
+        self.simulation_page.mark_stale()
+
+    def _tab_changed(self, index: int) -> None:
+        if index == GCODE_TAB:
+            self.gcode_page.refresh_if_stale()
+        elif index == SIM_TAB and self.simulation_page.stale:
+            self.simulate_project()
+
+    def simulate_project(self) -> None:
+        """G-Code aus den Bearbeitungen erzeugen und simulieren."""
+        text = self.gcode_page.generate()
+        self.simulation_page.load_gcode(text)
+
+    def simulate_gcode(self, text: str) -> None:
+        """Erzeugten G-Code im Reiter „6 Simulation“ prüfen."""
+        self.simulation_page.load_gcode(text)
+        self.tabs.setCurrentIndex(SIM_TAB)
 
     def _operation_chosen(self, op_id: str) -> None:
         """Bearbeitung in der Seitenleiste gewählt: Bahn hervorheben, Formular füllen."""
@@ -312,10 +354,12 @@ class MainWindow(QMainWindow):
         self._show_stock()
         self.tools_page.set_material(self.project.stock.material)
         self.operations_panel.refresh()
+        self._program_changed()
         self._mark_modified()
 
     def _machine_changed(self) -> None:
         self._show_machine_warning()
+        self._program_changed()
         self.operations_panel.refresh()
         self.tools_page.update_result()
         self._mark_modified()

@@ -1,0 +1,50 @@
+{#-
+  OpenMill-Postprozessor „Haas (wie alphaCAM)“.
+
+  Das Format ist genau das des alphaCAM-Programms, das in der Lehrwerkstatt
+  unverändert auf der Maschine läuft (Satznummern N10, N20 …, G53 G71 am
+  Anfang, „T1 D10“ ohne M06/G43, M30 am Ende). Die Satznummern setzt das
+  Programm selbst; hier stehen nur die Satzinhalte.
+
+  Diese Datei ist eine Jinja2-Vorlage. Jedes Makro liefert eine oder mehrere
+  Zeilen. Wer ein anderes Format braucht, kopiert die Datei unter neuem Namen
+  und trägt den Namen in der Maschine unter „Postprozessor“ ein.
+-#}
+
+{#- Nachkommastellen für X, Y, Z, I, J. -#}
+{% set decimals = 3 %}
+{#- Satznummern: erste Nummer und Schrittweite (0 = keine Satznummern). -#}
+{% set number_start = 10 %}
+{% set number_step = 10 %}
+{#- Zeilenende in der Datei: "crlf" (Windows, wie alphaCAM) oder "lf". -#}
+{% set line_end = "crlf" %}
+{#- Endung der G-Code-Datei. -#}
+{% set extension = ".anc" %}
+
+{#- Programmanfang: Maschinenkoordinaten, metrisch, keine Radiuskorrektur, absolut. -#}
+{% macro program_start(name) -%}
+G53 G71
+G40 G90
+{%- endmacro %}
+
+{#- Werkzeugwechsel. first = erstes Werkzeug im Programm. -#}
+{% macro tool_change(tool, offset, first) -%}
+{% if not first %}M05 M09
+{% endif %}T{{ tool }} D{{ offset }}
+{%- endmacro %}
+
+{#- Spindel: dir ist "cw" (rechts) oder "ccw" (links). -#}
+{% macro spindle_on(rpm, dir) -%}
+{{ "M04" if dir == "ccw" else "M03" }} S{{ rpm }}
+{%- endmacro %}
+
+{#- Kühlung: mode ist "flood", "mist" oder "air". -#}
+{% macro coolant_on(mode) -%}
+{{ "M07" if mode == "mist" else "M08" }}
+{%- endmacro %}
+
+{#- Programmende. -#}
+{% macro program_end() -%}
+M05 M09
+M30
+{%- endmacro %}

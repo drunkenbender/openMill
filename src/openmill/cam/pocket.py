@@ -156,6 +156,10 @@ def distance_to_boundary(region: Rings, p: Vec2) -> float:
     return best
 
 
+LINK_TOL = 0.02
+"""Zugabe in mm für die Prüfung „Verbindung bleibt in der erlaubten Fläche“."""
+
+
 def segment_inside(region: Rings, a: Vec2, b: Vec2, step: float = 0.5) -> bool:
     """Liegt die Strecke a–b ganz in der Fläche (geprüft an Stützstellen)?"""
     n = max(2, int(a.distance_to(b) / step) + 1)
@@ -259,6 +263,9 @@ def compute_pocket(
         return Toolpath(op.id, tool.id, b.moves, warnings)
     top = stock.top_z
     clear_z = top + op.clearance
+    # Verbindungen dürfen bis genau auf den Rand der erlaubten Fläche gehen
+    # (der äußerste Ring liegt dort); daher die Prüfung mit kleiner Zugabe.
+    link_area = inset(allowed, LINK_TOL) or allowed
     order = [ring for level in reversed(levels) for ring in level]  # innen nach außen
     plunge_warned = False
     prev = top
@@ -269,14 +276,15 @@ def compute_pocket(
                 at = nearest_length(ring, b.xy)
                 ring_r = rotate_to(ring, at)
                 start = ring_r[0].start
-                if segment_inside(allowed, b.xy, start):
+                if segment_inside(link_area, b.xy, start):
                     b.feed(start.x, start.y, z, c.feed_xy)
                 else:
                     at_depth = False
-                    b.rapid_z(clear_z if prev >= top - EPS else prev + 1.0)
                     ring = ring_r
             if not at_depth:
-                plunge_warned |= _enter(b, op, ring, allowed, prev, z, clear_z, c, top)
+                plunge_warned |= _enter(
+                    b, op, ring, allowed, link_area, prev, z, clear_z, c, top
+                )
                 ring_r = ring
                 at_depth = True
             for s in ring_r:
@@ -290,7 +298,8 @@ def compute_pocket(
 
 
 def _enter(
-    b: PathBuilder, op: Operation, ring: list[Segment], allowed: Rings, z_from: float,
+    b: PathBuilder, op: Operation, ring: list[Segment], allowed: Rings, link_area: Rings,
+    z_from: float,
     z_to: float, clear_z: float, c: CuttingData, top: float,
 ) -> bool:
     """Auf Tiefe eintauchen und am Anfang von ``ring`` ankommen. True = senkrecht."""
@@ -302,20 +311,18 @@ def _enter(
         if spot is not None and spot[1] >= max(0.25, 0.05 * op.entry.radius):
             center, radius = spot
             hx = Vec2(center.x + radius, center.y)
-            b.rapid(hx.x, hx.y, b.z if b.pos else op.safe_z)
+            _travel(b, hx, clear_z, op.safe_z)
             b.rapid_z(above)
             b.helix(center, radius, z_from, z_to, op.entry.angle, c.feed_z)
-            if segment_inside(allowed, b.xy, start):
+            if segment_inside(link_area, b.xy, start):
                 b.feed(start.x, start.y, z_to, c.feed_xy)
                 return False
             # Verbindung zum Ring nicht frei: dort mit Rampe weiter
-            b.rapid_z(above)
+            b.rapid_z(clear_z)
         kind = "ramp"
-    if b.pos is None:
-        b.rapid(start.x, start.y, op.safe_z)
+    _travel(b, start, clear_z, op.safe_z)
     if kind == "ramp" and total_length(ring) > EPS:
         slope = math.tan(math.radians(max(op.entry.angle, 0.5)))
-        b.rapid(start.x, start.y, b.z)
         b.rapid_z(above)
         b.feed_z(z_from, c.feed_z)  # nur durch bereits gefrästes Material bzw. Luft
         ramp = (z_from - z_to) / slope
@@ -326,7 +333,16 @@ def _enter(
         if done > EPS and total - done > EPS:
             walk(b, rotate_to(ring, done), z_to, z_to, c.feed_xy, total - done)
         return False
-    b.rapid(start.x, start.y, b.z)
     b.rapid_z(above)
     b.feed_z(z_to, c.feed_z)
     return op.entry.type != "plunge"
+
+
+def _travel(b: PathBuilder, p: Vec2, clear_z: float, safe_z: float) -> None:
+    """Im Eilgang über ``p`` fahren – seitlich nur oberhalb des Rohteils."""
+    if b.pos is None:
+        b.rapid(p.x, p.y, safe_z)
+        return
+    if abs(b.xy.x - p.x) > EPS or abs(b.xy.y - p.y) > EPS:
+        b.rapid_z(max(b.z, clear_z))
+        b.rapid(p.x, p.y, b.z)

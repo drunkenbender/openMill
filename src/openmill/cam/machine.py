@@ -43,9 +43,9 @@ class Machine:
     )
     safe_z: float = 50.0
     retract: str = "G53 G49 Z0."
-    postprocessor: str = "haas.j2"
+    postprocessor: str = "haas_alphacam.j2"
     arc_mode: str = "IJ"
-    decimals: int = 4
+    decimals: int = 3
     program_number_digits: int = 5
 
     def missing(self) -> list[str]:

@@ -10,8 +10,8 @@
   "work_offsets": ["G54", "G55", "G56", "G57", "G58", "G59"],
   "safe_z": 50.0,
   "retract": "G53 G49 Z0.",
-  "postprocessor": "haas.j2",
+  "postprocessor": "haas_alphacam.j2",
   "arc_mode": "IJ",
-  "decimals": 4,
+  "decimals": 3,
   "program_number_digits": 5
 }

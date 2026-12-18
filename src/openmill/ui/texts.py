@@ -523,3 +523,58 @@ OP_WARNINGS_NONE = "Keine Hinweise."
 OP_NEED_GEOMETRY = "Erst Konturen anklicken (rechts), dann „{kind}“."
 OP_COMPUTED = "„{name}“ berechnet: {moves} Bewegungen."
 OP_STATUS = "{count} Bearbeitung(en), {stale} veraltet"
+
+# ---------------------------------------------------------------------------
+# M8: Simulation und G-Code
+# ---------------------------------------------------------------------------
+SIM_SOURCE_PROJECT = "Programm aus den Bearbeitungen"
+SIM_SOURCE_FILE = "G-Code-Datei: {name}"
+SIM_OPEN_FILE = "G-Code-Datei öffnen …"
+SIM_OPEN_FILTER = "G-Code (*.anc *.nc *.mpf *.tap *.txt);;Alle Dateien (*)"
+SIM_USE_PROJECT = "Bearbeitungen simulieren"
+SIM_START = "▶ Start"
+SIM_PAUSE = "⏸ Pause"
+SIM_STEP = "Einzelschritt"
+SIM_RESET = "⏮ Anfang"
+SIM_TO_END = "⏭ Bis Ende"
+SIM_SPEED = "Tempo"
+SIM_RUNTIME = "Laufzeit: {time}"
+SIM_RUNTIME_ASSUMED = " (Eilgang {rapid} mm/min angenommen)"
+SIM_RUNTIME_DETAIL = (
+    "Vorschubweg {feed} m, Eilweg {rapid} m, {changes} Werkzeugwechsel à {tc} s"
+)
+SIM_POSITION = "Satz {index} von {total}"
+SIM_LINE = "Zeile {line}: {text}"
+SIM_CHECKS = "Prüfungen"
+SIM_CHECKS_NONE = "Keine Auffälligkeiten gefunden."
+SIM_CHECKS_HINT = "Klick auf eine Meldung zeigt die Stelle."
+SIM_EMPTY = (
+    "Noch kein Programm. Lege im Reiter „5 Bearbeitungen“ Bearbeitungen an "
+    "oder öffne eine G-Code-Datei."
+)
+SIM_UNKNOWN_TOOLS = (
+    "Werkzeug(e) {tools} stehen nicht in der Werkzeugliste; simuliert mit Ø6 mm."
+)
+SIM_READ_WARNINGS = "Beim Lesen: {count} Hinweis(e) – {first}"
+SIM_SAFETY = (
+    "Die Simulation ersetzt nicht den Probelauf: Programm an der Maschine zuerst "
+    "mit erhöhtem Nullpunkt und reduziertem Eilgang fahren."
+)
+
+GC_TITLE = "G-Code"
+GC_PROGRAM_NAME = "Programmname"
+GC_POST = "Postprozessor"
+GC_GENERATE = "G-Code erzeugen"
+GC_SAVE = "Speichern unter …"
+GC_SIMULATE = "In der Simulation prüfen"
+GC_SAVE_FILTER = "G-Code (*{ext});;Alle Dateien (*)"
+GC_SAVED = "G-Code gespeichert: {path}"
+GC_SAVE_FAILED = "Speichern nicht möglich: {error}"
+GC_INFO = "{lines} Zeilen · {ops} Bearbeitung(en) · Laufzeit {time}"
+GC_NO_OPS = "Keine eingeschaltete, berechnete Bearbeitung – es gibt nichts auszugeben."
+GC_HINTS = "Hinweise vor der Ausgabe"
+GC_HINTS_NONE = "Keine Hinweise."
+GC_OP_WARNING = "{name}: {text}"
+GC_MACHINE_MISSING = "Maschine: Werte fehlen ({fields}) – Verfahrweg und Drehzahl ungeprüft."
+GC_POST_ERROR = "Postprozessor: {error}"
+GC_STALE = "Bearbeitungen haben sich geändert – „G-Code erzeugen“ drücken."

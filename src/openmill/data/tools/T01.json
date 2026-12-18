@@ -1,8 +1,8 @@
 {
-  "format_version": 1, "id": "T01", "number": 1, "offset_number": 1,
+  "format_version": 1, "id": "T01", "number": 1, "offset_number": 10,
   "name": "10mm Flach dreizahn", "type": "flat", "diameter": 10.0,
   "length": 85.0, "flute_length": 30.0, "flutes": 3, "spindle": "cw",
-  "coolant": "none", "max_stepdown": 50.0, "max_depth": 60.0,
+  "coolant": "flood", "max_stepdown": 50.0, "max_depth": 60.0,
   "feed_mode": "calculated", "feed_per_tooth": 0.049, "cutting_speed": null,
   "rpm": null, "feed_xy": null, "feed_z": null
 }

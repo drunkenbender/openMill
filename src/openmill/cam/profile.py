@@ -175,8 +175,12 @@ def compute_profile(
                 b.segment(lead_out, z, c.feed_xy)
             prev = z
             if z != levels[-1]:
-                b.rapid_z(prev + 1.0)
-                b.rapid(start.x, start.y, prev + 1.0)
+                # Geschlossene Kontur ohne An-/Abfahren: Ende = Anfang, also durch die
+                # eigene Nut. Offene Kontur oder Bögen zum An-/Abfahren: über dem
+                # Rohteil zurück, sonst ginge der Eilgang durch Material.
+                back_z = prev + 1.0 if closed and not (lead_in or lead_out) else clear_z
+                b.rapid_z(back_z)
+                b.rapid(start.x, start.y, back_z)
         b.rapid_z(op.safe_z)
     return Toolpath(op.id, tool.id, b.moves, warnings)
 
