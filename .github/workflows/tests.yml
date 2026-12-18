@@ -52,7 +52,7 @@ jobs:
       - name: OpenMill.exe bauen
         run: >
           pyinstaller --noconfirm --windowed --name OpenMill
-          --collect-submodules openmill
+          --collect-submodules openmill --collect-data openmill
           packaging/windows/start_openmill.py
       - uses: actions/upload-artifact@v4
         with:

@@ -15,3 +15,9 @@ except ValueError:  # anderes Laufwerk unter Windows
 os.environ.setdefault(
     "QT_QPA_PLATFORM", f"offscreen:configfile={_screen_arg}" if _screen_arg else "offscreen"
 )
+
+# Benutzerordner (Werkzeugbibliothek, Maschinen) in Tests nicht anfassen:
+# Qt legt im Testmodus eigene Ordner unter ~/.qttest an.
+from PySide6.QtCore import QStandardPaths  # noqa: E402
+
+QStandardPaths.setTestModeEnabled(True)

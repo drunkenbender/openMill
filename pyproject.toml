@@ -39,7 +39,7 @@ openmill = "openmill.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-openmill = ["py.typed", "post/templates/*.j2"]
+openmill = ["py.typed", "post/templates/*.j2", "data/*.json", "data/*/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
