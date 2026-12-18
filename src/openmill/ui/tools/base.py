@@ -56,7 +56,9 @@ class ToolContext:
     message: Callable[[str], None] = lambda _text: None
     """Meldung in der Statuszeile anzeigen."""
     rel_zero: Vec2 = ORIGIN
-    """Relativer Nullpunkt (ab M3 setzbar)."""
+    """Relativer Nullpunkt (M3.2)."""
+    rel_zero_locked: bool = False
+    """Gesperrt: @-Eingaben beziehen sich immer auf ``rel_zero``, sonst auf den letzten Punkt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,6 +121,10 @@ class Tool:
         return []
 
     # --- gemeinsame Hilfen ---------------------------------------------------
+    def _relative_base(self) -> Vec2 | None:
+        """Bezugspunkt für @-Eingaben (None = relativer Nullpunkt)."""
+        return None if self.ctx.rel_zero_locked else self.last_point
+
     def _commit(self, new: list[Entity]) -> None:
         """Neue Elemente als ein Undo-Schritt ins Dokument."""
         if not new:
@@ -205,7 +211,7 @@ class StepTool(Tool):
         step = self.step
         try:
             if step.kind == "point":
-                self._push(parse_point(text, self.last_point, self.ctx.rel_zero))
+                self._push(parse_point(text, self._relative_base(), self.ctx.rel_zero))
             elif step.kind == "number":
                 value = eval_number(text)
                 if step.integer:
@@ -296,7 +302,7 @@ class PolylineTool(Tool):
             self.finish()
             return
         try:
-            self._add(parse_point(text, self.last_point, self.ctx.rel_zero))
+            self._add(parse_point(text, self._relative_base(), self.ctx.rel_zero))
         except ValueError as exc:
             self.ctx.message(str(exc))
 

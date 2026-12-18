@@ -5,8 +5,8 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0, M1 und M2 fertig** (Gerüst, Hauptfenster,
-> Geometriekern, Projektdatei, DXF, Zeichenfläche und Zeichnen).
+> (Meilensteine M0–M9). Stand: **M0 bis M3 fertig** (Gerüst, Hauptfenster,
+> Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen).
 
 ## Einrichten
 
@@ -96,6 +96,23 @@ Auswählen: Klick, Umschalt+Klick ergänzt; Fenster von links nach rechts wählt
 nur, was ganz innen liegt, von rechts nach links alles, was berührt wird.
 Blaue Griffe ziehen ändert das Element, **Entf** löscht. Alles ist mit
 **Strg+Z** rückgängig zu machen (Strg+Y wiederholt).
+
+Fangen (Leiste unter den Zeichenbefehlen, Tasten wie in alphaCAM):
+
+| Taste | Fang | Taste | Fang |
+|---|---|---|---|
+| F2 | Auto (End-, Mittel-, Zentrums-, Schnittpunkt) | F8 | Zentrum |
+| F3 | Ortho (waagerecht/senkrecht) | F9 | Schnittpunkt |
+| F5 | Raster | F10 | Tangente |
+| F6 | Endpunkt | F11 | Lot |
+| F7 | Mitte (mit „Teilung“ auch Drittel …) | F12 | Parallel |
+
+Dazu „Auf Element“ und „Abstand“ (Punkt im eingestellten Abstand vom Ende).
+Das Fangsymbol und sein Name erscheinen am Cursor; Fangradius 10 Pixel.
+Die Tasten lassen sich unter **Extras > Tastenbelegung** ändern und werden
+gespeichert. „Nullpunkt setzen“ (unten rechts) legt den relativen Nullpunkt
+fest; „Nullpunkt sperren“ bezieht `@`-Eingaben dann immer auf ihn statt auf
+den letzten Punkt.
 
 Ebenen (linke Seitenleiste): Die markierte Ebene bekommt neue Elemente.
 Gesperrte Ebenen lassen sich nicht wählen, Hilfslinien-Ebenen werden nie

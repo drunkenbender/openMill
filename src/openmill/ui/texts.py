@@ -193,3 +193,55 @@ PROP_CLOSED = "geschlossen"
 PROP_OPEN = "offen"
 PROP_SIZE = "Größe"
 MSG_GRIP_IMPOSSIBLE = "Diese Form ist so nicht möglich."
+
+# Fangen (M3)
+SNAP_BAR = "Fangen"
+SNAP_NAMES = {
+    "auto": "Auto",
+    "ortho": "Ortho",
+    "grid": "Raster",
+    "end": "Endpunkt",
+    "middle": "Mitte",
+    "center": "Zentrum",
+    "intersection": "Schnittpunkt",
+    "tangent": "Tangente",
+    "perpendicular": "Lot",
+    "parallel": "Parallel",
+    "on_entity": "Auf Element",
+    "distance": "Abstand",
+}
+SNAP_TIPS = {
+    "auto": "End-, Mittel-, Zentrums- und Schnittpunkte zugleich",
+    "ortho": "Nur waagerecht oder senkrecht zum letzten Punkt",
+    "grid": "Auf das sichtbare Raster",
+    "end": "Anfang und Ende jedes Teilstücks",
+    "middle": "Mitte; mit „Teilung“ auch Drittel-, Viertelpunkte …",
+    "center": "Mittelpunkt von Kreisen und Bögen (Zeiger auf die Rundung)",
+    "intersection": "Schnittpunkt zweier Elemente",
+    "tangent": "Berührpunkt vom letzten Punkt an einen Kreis oder Bogen",
+    "perpendicular": "Lotfußpunkt vom letzten Punkt auf ein Element",
+    "parallel": "Richtung parallel zu einer Linie der Zeichnung",
+    "on_entity": "Beliebiger Punkt auf einem Element",
+    "distance": "Punkt im eingestellten Abstand vom Ende eines Elements",
+}
+SNAP_DIVISIONS = "Teilung"
+SNAP_DISTANCE = "Abstand"
+REL_ZERO_SET = "Nullpunkt setzen"
+REL_ZERO_SET_TIP = "Nächster Klick setzt den relativen Nullpunkt (Bezug für @-Eingaben)"
+REL_ZERO_LOCK = "Nullpunkt sperren"
+REL_ZERO_LOCK_TIP = (
+    "Gesperrt: @-Eingaben beziehen sich immer auf den relativen Nullpunkt. "
+    "Offen: auf den letzten Punkt."
+)
+MSG_REL_ZERO = "Relativer Nullpunkt: {x} | {y}"
+P_REL_ZERO = "Punkt für den relativen Nullpunkt anklicken"
+
+# Tastenbelegung
+MENU_EXTRAS = "E&xtras"
+ACTION_SHORTCUTS = "&Tastenbelegung …"
+SHORTCUTS_TITLE = "Tastenbelegung"
+SHORTCUTS_COL_ACTION = "Funktion"
+SHORTCUTS_COL_KEY = "Taste"
+SHORTCUTS_DEFAULTS = "Standard (alphaCAM)"
+SHORTCUTS_HINT = "Feld anklicken und neue Taste drücken. Wird beim Beenden gespeichert."
+SHORTCUTS_DUPLICATE = "Die Taste {key} ist mehrfach belegt: {names}."

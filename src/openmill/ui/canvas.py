@@ -17,6 +17,7 @@ Maus:
 from __future__ import annotations
 
 import math
+from typing import Any
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -35,8 +36,10 @@ from PySide6.QtWidgets import QWidget
 from openmill.core.document import Document
 from openmill.core.entities import Circle, Entity, bbox, segments_of
 from openmill.core.selection import grips, move_grip, pick, select_in_box
+from openmill.core.snap import SnapMode, SnapResult, snap
 from openmill.core.vec import Vec2
 from openmill.ui import texts
+from openmill.ui.snap_bar import MODE_OF
 from openmill.ui.tools.base import Tool
 from openmill.ui.view_transform import ViewTransform, grid_step
 
@@ -62,6 +65,12 @@ COLOR_PREVIEW = QColor("#4fc3f7")
 COLOR_GRIP = QColor("#2f7df6")
 COLOR_WINDOW = QColor(47, 125, 246, 40)  # Fenster links→rechts (blau)
 COLOR_CROSSING = QColor(90, 180, 90, 40)  # Fenster rechts→links (grün)
+COLOR_SNAP = QColor("#ff5cf0")
+COLOR_REL_ZERO = QColor("#ffd54f")
+SNAP_PX = 10.0
+"""Fangradius in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
+MARK_PX = 6.0
+"""Halbe Größe des Fangsymbols."""
 
 
 class Canvas(QWidget):
@@ -75,6 +84,8 @@ class Canvas(QWidget):
     """Der Befehl hat einen Wert bekommen oder verloren (Aufforderung neu lesen)."""
     tool_finished = Signal()
     """Der Befehl wurde mit Esc bzw. rechter Taste ganz beendet."""
+    rel_zero_picked = Signal(object)
+    """Neuer relativer Nullpunkt wurde angeklickt (Vec2)."""
     text_typed = Signal(str)
     """Taste auf der Zeichenfläche getippt: soll in die Eingabezeile."""
     message = Signal(str)
@@ -99,6 +110,14 @@ class Canvas(QWidget):
         self._band_to: QPointF | None = None
         self._grip: tuple[str, int] | None = None  # (Element-ID, Griff-Nummer)
         self._grip_preview: Entity | None = None
+        self.snap_source: Any = None
+        """Fang-Leiste (SnapBar); None = ohne Fangen."""
+        self.snap_result: SnapResult | None = None
+        self.rel_zero = Vec2(0.0, 0.0)
+        """Relativer Nullpunkt (wird als Kreuz angezeigt)."""
+        self.picking_rel_zero = False
+        """True: der nächste Klick setzt den relativen Nullpunkt."""
+        self.rel_zero_locked = False
         doc.changed.connect(self._on_doc_changed)
 
     # --- Dokument und Befehl ----------------------------------------------------
@@ -175,6 +194,35 @@ class Canvas(QWidget):
     def _world(self, pos: QPointF) -> Vec2:
         return self.view.to_world(pos.x(), pos.y())
 
+    def _snapping(self) -> bool:
+        """Gefangen wird beim Zeichnen, beim Ziehen eines Griffs und beim Nullpunkt-Setzen."""
+        return self.snap_source is not None and (
+            self.tool is not None or self._grip is not None or self.picking_rel_zero
+        )
+
+    def snap_point(self, raw: Vec2) -> Vec2:
+        """Mausposition fangen; Ergebnis steht danach in ``snap_result``."""
+        if not self._snapping():
+            self.snap_result = None
+            return raw
+        src = self.snap_source
+        skip = self._grip[0] if self._grip is not None else None
+        entities = [e for e in self.doc.visible_entities() if e.id != skip]
+        base = self.tool.last_point if self.tool is not None else None
+        self.snap_result = snap(
+            raw,
+            entities,
+            src.modes(),
+            SNAP_PX,
+            self.view.scale,
+            src.restrict(),
+            base,
+            middle_divisions=src.divisions.value(),
+            distance=src.distance.value(),
+            grid=grid_step(self.view.scale),
+        )
+        return self.snap_result.point
+
     def wheelEvent(self, event: QWheelEvent) -> None:  # Qt-Methodenname
         steps = event.angleDelta().y() / 120.0
         if steps:
@@ -195,7 +243,13 @@ class Canvas(QWidget):
             return
         if button != Qt.MouseButton.LeftButton:
             return
-        world = self._world(pos)
+        world = self.snap_point(self._world(pos))
+        if self.picking_rel_zero:
+            self.picking_rel_zero = False
+            self.rel_zero = world
+            self.rel_zero_picked.emit(world)
+            self.update()
+            return
         if self.tool is not None:
             self.tool.ctx.pick_tol = self.pick_tolerance()  # Zoom kann sich geändert haben
             self.tool.click(world)
@@ -211,7 +265,7 @@ class Canvas(QWidget):
             delta = pos - self._pan_from
             self.view.pan_pixels(delta.x(), delta.y())
             self._pan_from = pos
-        self.cursor_world = self._world(pos)
+        self.cursor_world = self.snap_point(self._world(pos))
         self.cursor_moved.emit(self.cursor_world)
         if self._grip is not None:
             self._grip_preview = self._moved_by_grip(self.cursor_world)
@@ -229,7 +283,7 @@ class Canvas(QWidget):
             return
         shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         if self._grip is not None:
-            self._finish_grip(self._world(pos))
+            self._finish_grip(self.snap_point(self._world(pos)))
         elif self._band_to is not None and self._press_at is not None:
             self._finish_band(self._press_at, pos, shift)
         elif self._press_at is not None:
@@ -323,8 +377,10 @@ class Canvas(QWidget):
         self._paint_grid(p)
         self._paint_axes(p)
         self._paint_entities(p)
+        self._paint_rel_zero(p)
         self._paint_preview(p)
         self._paint_band(p)
+        self._paint_snap(p)
         p.end()
 
     def _paint_grid(self, p: QPainter) -> None:
@@ -424,6 +480,74 @@ class Canvas(QWidget):
         p.setPen(QPen(COLOR_PREVIEW, 1, style))
         p.drawRect(rect)
         p.setBrush(Qt.BrushStyle.NoBrush)
+
+
+    def _paint_rel_zero(self, p: QPainter) -> None:
+        # Offen folgt der Bezug dem letzten Punkt des Befehls, gesperrt bleibt er stehen.
+        ref = self.rel_zero
+        if not self.rel_zero_locked and self.tool is not None and self.tool.last_point:
+            ref = self.tool.last_point
+        sx, sy = self.view.to_screen(ref)
+        p.setPen(QPen(COLOR_REL_ZERO, 1.2))
+        p.drawEllipse(QPointF(sx, sy), 5.0, 5.0)
+        p.drawLine(QPointF(sx - 9, sy), QPointF(sx + 9, sy))
+        p.drawLine(QPointF(sx, sy - 9), QPointF(sx, sy + 9))
+
+    def _paint_snap(self, p: QPainter) -> None:
+        """Fangsymbol und Name am Cursor."""
+        r = self.snap_result
+        if r is None or r.kind is None or self.cursor_world is None or not self._snapping():
+            return
+        sx, sy = self.view.to_screen(r.point)
+        c = QPointF(sx, sy)
+        m = MARK_PX
+        p.setPen(QPen(COLOR_SNAP, 1.8))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        kind = r.kind
+        if kind == SnapMode.END:
+            p.drawRect(QRectF(sx - m, sy - m, 2 * m, 2 * m))
+        elif kind == SnapMode.MIDDLE:
+            path = QPainterPath(QPointF(sx, sy - m))
+            path.lineTo(sx + m, sy + m)
+            path.lineTo(sx - m, sy + m)
+            path.closeSubpath()
+            p.drawPath(path)
+        elif kind == SnapMode.CENTER:
+            p.drawEllipse(c, m, m)
+            p.drawPoint(c)
+        elif kind == SnapMode.INTERSECTION:
+            p.drawLine(QPointF(sx - m, sy - m), QPointF(sx + m, sy + m))
+            p.drawLine(QPointF(sx - m, sy + m), QPointF(sx + m, sy - m))
+        elif kind == SnapMode.TANGENT:
+            p.drawEllipse(c, m * 0.8, m * 0.8)
+            p.drawLine(QPointF(sx - m, sy - m), QPointF(sx + m, sy - m))
+        elif kind == SnapMode.PERPENDICULAR:
+            p.drawLine(QPointF(sx - m, sy + m), QPointF(sx + m, sy + m))
+            p.drawLine(QPointF(sx, sy + m), QPointF(sx, sy - m))
+        elif kind == SnapMode.PARALLEL:
+            p.drawLine(QPointF(sx - m, sy + m), QPointF(sx - m / 3, sy - m))
+            p.drawLine(QPointF(sx + m / 3, sy + m), QPointF(sx + m, sy - m))
+        elif kind == SnapMode.GRID:
+            p.drawLine(QPointF(sx - m, sy), QPointF(sx + m, sy))
+            p.drawLine(QPointF(sx, sy - m), QPointF(sx, sy + m))
+        else:  # Auf Element, Abstand: Raute
+            path = QPainterPath(QPointF(sx, sy - m))
+            path.lineTo(sx + m, sy)
+            path.lineTo(sx, sy + m)
+            path.lineTo(sx - m, sy)
+            path.closeSubpath()
+            p.drawPath(path)
+        name = snap_name(kind)
+        if name:
+            p.drawText(QPointF(sx + m + 6, sy - m - 4), name)
+
+
+def snap_name(kind: SnapMode) -> str:
+    """Anzeigename einer Fangart für das Schild am Cursor."""
+    for key, mode in MODE_OF.items():
+        if mode == kind:
+            return texts.SNAP_NAMES[key]
+    return ""
 
 
 def _dist(a: QPointF, b: QPointF) -> float:
