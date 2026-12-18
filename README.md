@@ -5,9 +5,10 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0 bis M5 fertig** (Gerüst, Hauptfenster,
+> (Meilensteine M0–M9). Stand: **M0 bis M6 fertig** (Gerüst, Hauptfenster,
 > Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen,
-> Bearbeiten, boolesche Operationen und Bild vektorisieren).
+> Bearbeiten, boolesche Operationen, Bild vektorisieren, Werkzeuge, Rohteil
+> und Maschine).
 
 ## Einrichten
 
@@ -69,7 +70,7 @@ src/openmill/
   io/        Projektdatei (.omp) und DXF
   image/     Bild vektorisieren (ab M5)
   ui/        Oberfläche (PySide6) – nur hier wird Qt importiert
-data/        Maschine (haas.json) und Werkzeugbibliothek
+  data/      Vorgaben: Werkzeuge, Materialtabelle, Maschine (haas.json)
 tests/       pytest, gegliedert wie src/
 ```
 
@@ -142,6 +143,21 @@ Geometrie (im Kern), die direkt gemalt wird.
 Das Bild selbst wird nicht in die Projektdatei kopiert, nur sein Pfad, Maßstab
 und Lage. Die Vektorisierung nutzt nur OpenCV; das in der Spezifikation
 genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
+
+## Werkzeuge, Rohteil und Maschine
+
+* **Reiter „1 Projekt & Rohteil“**: Rohteil (Länge, Breite, Dicke, Nullpunkt,
+  Material) und Maschine. Z 0 ist die Oberseite. Das Rohteil erscheint beim
+  Zeichnen als gestrichelter Rahmen. Fehlen Maschinenwerte (0), steht unten
+  eine gelbe Warnung.
+* **Reiter „4 Werkzeuge“**: Werkzeugbibliothek mit allen Feldern, Bild des
+  Werkzeugs und berechneten Schnittdaten (n = vc·1000/(π·d), F = fz·z·n,
+  Eintauchen = F × Faktor des Materials). Die Drehzahl wird auf die
+  Höchstdrehzahl der Maschine begrenzt.
+* Werkzeuge, Materialtabelle und Maschinen liegen im Benutzerordner
+  (Windows `%APPDATA%\OpenMill`, Linux `~/.local/share/OpenMill`) und gelten
+  für alle Projekte. Beim ersten Start werden die Vorgaben aus
+  `src/openmill/data` dorthin kopiert.
 
 ## Eingaben, die schon funktionieren
 

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from openmill import __version__
+from openmill.cam.stock import stock_rect
 from openmill.core.document import Document, Layer
 from openmill.core.entities import with_layer
 from openmill.core.units import new_id
@@ -35,20 +36,27 @@ from openmill.core.vec import Vec2
 from openmill.io.dxf_io import DxfError, export_dxf, read_dxf
 from openmill.io.project_file import Project, ProjectFileError, load_project, save_project
 from openmill.ui import texts
+from openmill.ui.data_store import DataStore
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from openmill.ui.draw_page import DrawPage
 from openmill.ui.panels.layers import LayersPanel
 from openmill.ui.panels.properties import PropertiesPanel
+from openmill.ui.project_page import ProjectPage
 from openmill.ui.shortcuts import load_keys, save_keys
+from openmill.ui.tools_page import ToolsPage
 from openmill.ui.vectorize_page import VectorizePage
 
 _KEY_GEOMETRY = "main_window/geometry"
 _KEY_STATE = "main_window/state"
 _KEY_LAST_DIR = "files/last_dir"
+PROJECT_TAB = 0
+"""Index des Reiters „1 Projekt & Rohteil“."""
 VECTORIZE_TAB = 1
 """Index des Reiters „2 Bild vektorisieren“."""
 DRAW_TAB = 2
 """Index des Reiters „3 Zeichnen“."""
+TOOLS_TAB = 3
+"""Index des Reiters „4 Werkzeuge“."""
 
 
 def _placeholder_page() -> QWidget:
@@ -69,7 +77,7 @@ def _fmt(value: float) -> str:
 class MainWindow(QMainWindow):
     """Hauptfenster von OpenMill."""
 
-    def __init__(self, settings: QSettings | None = None) -> None:
+    def __init__(self, settings: QSettings | None = None, data_dir: Path | None = None) -> None:
         super().__init__()
         # Tests übergeben eigene Einstellungen, damit nichts beim Benutzer landet.
         self._settings = settings if settings is not None else QSettings()
@@ -83,13 +91,25 @@ class MainWindow(QMainWindow):
         self.draw_page = DrawPage(self.project.document, self._settings)
         self.canvas = self.draw_page.canvas
         self.vectorize_page = VectorizePage(self.project.document)
-        self._background_modified = False
-        """Bild oder Bildlage seit dem Speichern geändert (zählt wie eine Zeichnungsänderung)."""
+        self.store = DataStore(data_dir)
+        """Werkzeuge, Materialien, Maschinen aus dem Benutzerordner (M6)."""
+        self.project_page = ProjectPage(self.store)
+        self.project_page.set_project(self.project)
+        self.tools_page = ToolsPage(
+            self.store, self.project_page.machine, lambda: self.project.stock.material
+        )
+        self._extra_modified = False
+        """Bild, Rohteil oder Maschine seit dem Speichern geändert (nicht im Undo der Zeichnung)."""
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("tabs")
         for i, title in enumerate(texts.TABS):
-            pages = {DRAW_TAB: self.draw_page, VECTORIZE_TAB: self.vectorize_page}
+            pages: dict[int, QWidget] = {
+                PROJECT_TAB: self.project_page,
+                VECTORIZE_TAB: self.vectorize_page,
+                DRAW_TAB: self.draw_page,
+                TOOLS_TAB: self.tools_page,
+            }
             page = pages.get(i) or _placeholder_page()
             self.tabs.addTab(page, title)
         self.tabs.setCurrentIndex(DRAW_TAB)  # „3 Zeichnen“ ist der Hauptarbeitsplatz
@@ -178,6 +198,12 @@ class MainWindow(QMainWindow):
         self.rel_label.setObjectName("rel_label")
         self.rel_label.setMinimumWidth(200)
         self.unit_label = QLabel(texts.STATUS_UNIT)
+        self.machine_warning = QLabel()
+        self.machine_warning.setObjectName("machine_warning")
+        self.machine_warning.setStyleSheet(
+            "background: #fff3b0; color: #5c4400; padding: 1px 6px; border-radius: 3px;"
+        )
+        bar.addPermanentWidget(self.machine_warning)
         bar.addPermanentWidget(self.cursor_label)
         bar.addPermanentWidget(self.rel_label)
         bar.addPermanentWidget(self.unit_label)
@@ -189,6 +215,18 @@ class MainWindow(QMainWindow):
         self.draw_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.vectorize_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.vectorize_page.background_changed.connect(self._background_changed)
+        for page in (self.project_page, self.tools_page):
+            page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
+        self.project_page.stock_changed.connect(self._stock_changed)
+        self.project_page.machine_changed.connect(self._machine_changed)
+        self.project_page.name_changed.connect(self._mark_modified)
+        self.store.machines_changed.connect(self._show_machine_warning)
+        self._show_stock()
+        self._show_machine_warning()
+        if self.store.errors:
+            self.statusBar().showMessage(
+                texts.TOOL_FILE_ERRORS.format(errors=" ".join(self.store.errors)), 15000
+            )
         self.layers_panel.current_changed.connect(self.draw_page.set_layer)
         self.project.document.changed.connect(self._doc_changed)
 
@@ -227,14 +265,45 @@ class MainWindow(QMainWindow):
 
     def is_modified(self) -> bool:
         """Wurde die Zeichnung (oder das Hintergrundbild) seit dem Speichern geändert?"""
-        return self._background_modified or self.project.document.state != self._saved_state
+        return self._extra_modified or self.project.document.state != self._saved_state
+
+    def _mark_modified(self) -> None:
+        self._extra_modified = True
+        self._update_title()
+
+    def _show_stock(self) -> None:
+        rect = stock_rect(self.project.stock)
+        self.canvas.set_stock_rect(rect)
+        self.vectorize_page.canvas.set_stock_rect(rect)
+
+    def _stock_changed(self) -> None:
+        """Rohteil geändert: Rahmen neu zeichnen, Material für die Schnittdaten vorwählen."""
+        self._show_stock()
+        self.tools_page.set_material(self.project.stock.material)
+        self._mark_modified()
+
+    def _machine_changed(self) -> None:
+        self._show_machine_warning()
+        self.tools_page.update_result()
+        self._mark_modified()
+
+    def _show_machine_warning(self) -> None:
+        """Gelbe Warnung in der Statuszeile, solange Maschinenwerte fehlen."""
+        machine = self.project_page.machine()
+        missing = machine.missing()
+        self.machine_warning.setVisible(bool(missing))
+        if missing:
+            self.machine_warning.setText(
+                texts.MACHINE_STATUS_MISSING.format(name=machine.name, fields=", ".join(missing))
+            )
+        self.machine_warning.setToolTip(texts.MACHINE_EDIT)
 
     def _background_changed(self) -> None:
         """Bild oder Lage geändert: ins Projekt übernehmen und auch beim Zeichnen zeigen."""
         self.project.background_image = self.vectorize_page.bg
         self.canvas.background = self.vectorize_page.drawable_background()
         self.canvas.update()
-        self._background_modified = True
+        self._extra_modified = True
         self._update_title()
 
     def _update_title(self) -> None:
@@ -285,7 +354,11 @@ class MainWindow(QMainWindow):
             project.background_image = bg
         self.vectorize_page.set_background(bg)
         self.canvas.background = self.vectorize_page.drawable_background()
-        self._background_modified = False
+        self.project_page.set_project(project)
+        self.tools_page.set_material(project.stock.material)
+        self._show_stock()
+        self._show_machine_warning()
+        self._extra_modified = False
         self.vectorize_page.canvas.zoom_all()
         self.layers_panel.set_document(project.document)
         self.canvas.zoom_all()
@@ -368,7 +441,7 @@ class MainWindow(QMainWindow):
             return False
         self.path = path
         self._saved_state = self.project.document.state
-        self._background_modified = False
+        self._extra_modified = False
         self._remember_dir(path)
         self._update_title()
         self.statusBar().showMessage(texts.MSG_SAVED.format(path=path), 5000)

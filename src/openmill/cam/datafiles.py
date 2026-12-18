@@ -1,0 +1,76 @@
+"""Datendateien: Werkzeuge, Materialtabelle, Maschinen (JSON, UTF-8).
+
+Mitgelieferte Vorgaben liegen im Paket unter ``openmill/data``. Beim ersten
+Start werden sie in den Benutzerordner kopiert (Windows:
+``%APPDATA%\\OpenMill``, Linux: ``~/.local/share/OpenMill``); geändert wird
+nur dort. So bleibt die Werkzeugbibliothek bei einem Update erhalten.
+
+Aufbau des Benutzerordners::
+
+    tools/T01.json …     Werkzeugbibliothek
+    machines/haas.json   Maschinen
+    materials.json       Materialtabelle
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+FORMAT_VERSION = 1
+
+
+class DataFileError(ValueError):
+    """Werkzeug-, Material- oder Maschinendatei ist fehlerhaft (Meldung auf Deutsch)."""
+
+
+def default_data_dir() -> Path:
+    """Ordner mit den mitgelieferten Vorgaben."""
+    return Path(__file__).resolve().parent.parent / "data"
+
+
+def ensure_user_data(user_dir: Path, defaults: Path | None = None) -> None:
+    """Fehlende Vorgabedateien in den Benutzerordner kopieren (vorhandene bleiben)."""
+    src = defaults or default_data_dir()
+    tools_existed = (user_dir / "tools").exists()
+    for path in sorted(src.rglob("*.json")):
+        target = user_dir / path.relative_to(src)
+        if target.exists():
+            continue
+        # Werkzeuge nur beim allerersten Start anlegen: gelöschte bleiben gelöscht
+        if path.parent.name == "tools" and tools_existed:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+
+
+def check_version(data: Any, what: str) -> dict[str, Any]:
+    """JSON-Objekt mit passender ``format_version``, sonst :class:`DataFileError`."""
+    if not isinstance(data, dict) or not isinstance(data.get("format_version"), int):
+        raise DataFileError(f"{what}: format_version fehlt.")
+    if data["format_version"] > FORMAT_VERSION:
+        raise DataFileError(
+            f"{what}: Formatversion {data['format_version']} ist zu neu für dieses Programm."
+        )
+    return data
+
+
+def read_json(path: Path) -> Any:
+    """JSON-Datei lesen; Syntaxfehler als :class:`DataFileError` mit Zeilennummer."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise DataFileError(
+            f"{path.name}: kein gültiges JSON ({exc.msg}, Zeile {exc.lineno})."
+        ) from None
+
+
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    """JSON-Datei sicher schreiben: erst Hilfsdatei, dann umbenennen."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)

@@ -337,3 +337,124 @@ P_SCALE_2 = "Zweiten Punkt im Bild anklicken"
 P_SCALE_DIST = "Echten Abstand der beiden Punkte in mm eingeben"
 VEC_SCALE_SET = "Maßstab: {scale} mm/Pixel"
 VEC_IMAGE_MISSING = "Das Hintergrundbild wurde nicht gefunden: {path}"
+
+# --- M6: Werkzeuge, Rohteil, Maschine ---------------------------------------------
+TOOL_TYPE_NAMES = {
+    "flat": "Schaftfräser (flach)",
+    "ball": "Kugelfräser",
+    "bull": "Torusfräser (Eckenradius)",
+    "drill": "Bohrer",
+    "vbit": "V-Fräser (Gravur)",
+}
+SPINDLE_NAMES = {"cw": "rechts (M03)", "ccw": "links (M04)"}
+COOLANT_NAMES = {"none": "aus", "flood": "Kühlmittel", "mist": "Sprühnebel", "air": "Luft"}
+FEED_MODE_NAMES = {"calculated": "berechnen aus vc und fz", "fixed": "feste Werte"}
+ORIGIN_NAMES = {
+    "top_left": "links oben",
+    "bottom_left": "links unten",
+    "top_right": "rechts oben",
+    "bottom_right": "rechts unten",
+    "center": "Mitte",
+}
+
+TOOLS_LIST = "Werkzeugbibliothek"
+TOOLS_COLUMNS = ("Nr.", "Name", "Typ", "Ø mm")
+TOOL_NEW = "Neu"
+TOOL_COPY = "Kopieren"
+TOOL_DELETE = "Löschen"
+TOOL_SAVE = "Übernehmen"
+TOOL_SAVE_TIP = "Änderungen in der Werkzeugbibliothek speichern"
+TOOL_REVERT = "Verwerfen"
+TOOL_MATERIALS = "Materialtabelle …"
+TOOL_GROUP_GENERAL = "Werkzeug"
+TOOL_GROUP_GEOMETRY = "Maße"
+TOOL_GROUP_CUTTING = "Schnittdaten"
+TOOL_GROUP_RESULT = "Ergebnis"
+TOOL_NUMBER = "Nummer (T)"
+TOOL_OFFSET = "Korrektur (D)"
+TOOL_NAME = "Name"
+TOOL_TYPE = "Typ"
+TOOL_DIAMETER = "Durchmesser"
+TOOL_LENGTH = "Länge"
+TOOL_FLUTE_LENGTH = "Schneidenlänge"
+TOOL_FLUTES = "Schneiden"
+TOOL_CORNER_RADIUS = "Eckenradius"
+TOOL_TIP_ANGLE = "Spitzenwinkel"
+TOOL_MAX_STEPDOWN = "max. Zustellung"
+TOOL_MAX_DEPTH = "max. Tiefe"
+TOOL_SPINDLE = "Drehrichtung"
+TOOL_COOLANT = "Kühlung"
+TOOL_FEED_MODE = "Schnittwerte"
+TOOL_FZ = "Zahnvorschub fz"
+TOOL_VC = "Schnittgeschw. vc"
+TOOL_VC_EMPTY = "aus Material"
+TOOL_RPM = "Drehzahl"
+TOOL_FEED_XY = "Vorschub"
+TOOL_FEED_Z = "Eintauchvorschub"
+TOOL_FEED_Z_EMPTY = "aus Material"
+TOOL_MATERIAL = "für Material"
+TOOL_RESULT = "Drehzahl S{rpm} · Vorschub F{feed} · Eintauchen F{plunge} mm/min"
+TOOL_RESULT_LIMITED = (
+    "Achtung: Die Drehzahl wurde auf die Höchstdrehzahl der Maschine ({max} 1/min) begrenzt."
+)
+TOOL_RESULT_ERROR = "Schnittdaten nicht berechenbar: {error}"
+TOOL_NUMBER_TAKEN = "Die Nummer T{n} ist schon vergeben ({name})."
+TOOL_SAVED = "Werkzeug T{n} „{name}“ gespeichert."
+TOOL_DELETED = "Werkzeug T{n} „{name}“ gelöscht."
+TOOL_ASK_DELETE = "Werkzeug T{n} „{name}“ wirklich löschen?"
+TOOL_UNSAVED = "Das Werkzeug wurde geändert. Änderungen übernehmen?"
+TOOL_NO_SELECTION = "Kein Werkzeug gewählt. Mit „Neu“ ein Werkzeug anlegen."
+TOOL_FILE_ERRORS = "Einige Werkzeugdateien konnten nicht gelesen werden: {errors}"
+TOOL_DATA_DIR = "Gespeichert in: {path}"
+
+MATERIALS_TITLE = "Materialtabelle"
+MATERIALS_HINT = (
+    "Richtwerte für die Schnittgeschwindigkeit vc. Der Eintauchvorschub ist "
+    "Vorschub × Faktor. Werte für das eigene Werkzeug beim Hersteller nachsehen."
+)
+MATERIALS_COLUMNS = ("Material", "vc m/min", "Eintauchfaktor")
+MATERIALS_ADD = "Material hinzufügen"
+MATERIALS_REMOVE = "Material löschen"
+MATERIALS_NEW_NAME = "Neues Material"
+MATERIALS_INVALID = "Zeile {row}: Name fehlt oder Zahl ungültig."
+
+PROJECT_GROUP = "Projekt"
+PROJECT_NAME = "Name"
+STOCK_GROUP = "Rohteil"
+STOCK_LENGTH = "Länge X"
+STOCK_WIDTH = "Breite Y"
+STOCK_THICKNESS = "Dicke Z"
+STOCK_ORIGIN = "Nullpunkt"
+STOCK_ORIGIN_TIP = "Lage des Werkstücknullpunkts auf der Oberseite (Z 0 = Oberseite)"
+STOCK_MATERIAL = "Material"
+STOCK_HINT = (
+    "Z 0 = Oberseite, Unterseite Z {bottom} mm. "
+    "Das Rohteil erscheint beim Zeichnen als Rahmen."
+)
+MACHINE_GROUP = "Maschine"
+MACHINE_EDIT = "Maschine bearbeiten …"
+MACHINE_OK = "Alle Maschinenwerte sind eingetragen."
+MACHINE_MISSING = "Noch nicht eingetragen: {fields}"
+MACHINE_STATUS_MISSING = "⚠ Maschine „{name}“: Werte fehlen ({fields})"
+MACHINE_UNKNOWN = "Maschine „{id}“ nicht gefunden, „{fallback}“ wird benutzt."
+
+MACHINE_DIALOG_TITLE = "Maschine"
+MACHINE_NAME = "Name"
+MACHINE_ID = "Kennung"
+MACHINE_TRAVEL = "Verfahrweg {axis}"
+MACHINE_FROM = "von"
+MACHINE_TO = "bis"
+MACHINE_MAX_RPM = "Höchstdrehzahl"
+MACHINE_MAX_FEED = "max. Vorschub"
+MACHINE_RAPID = "Eilgang"
+MACHINE_SLOTS = "Werkzeugplätze"
+MACHINE_TC_COMMAND = "Befehl Werkzeugwechsel"
+MACHINE_WORK_OFFSETS = "Nullpunkte"
+MACHINE_SAFE_Z = "Sichere Höhe Z"
+MACHINE_RETRACT = "Rückzug am Ende"
+MACHINE_POST = "Postprozessor"
+MACHINE_ARC_MODE = "Bögen"
+MACHINE_DECIMALS = "Nachkommastellen"
+MACHINE_PROG_DIGITS = "Stellen Programmnummer"
+MACHINE_ZERO_HINT = "0 = noch nicht bekannt (OpenMill warnt dann)."
+MACHINE_SAVED = "Maschine „{name}“ gespeichert."

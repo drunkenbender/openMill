@@ -72,6 +72,7 @@ COLOR_CROSSING = QColor(90, 180, 90, 40)  # Fenster rechts→links (grün)
 COLOR_SNAP = QColor("#ff5cf0")
 COLOR_REL_ZERO = QColor("#ffd54f")
 COLOR_OVERLAY = QColor("#00e676")
+COLOR_STOCK = QColor("#d9a066")
 SNAP_PX = 10.0
 """Fangradius in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
 MARK_PX = 6.0
@@ -127,6 +128,8 @@ class Canvas(QWidget):
         """Hintergrundbild (M5.1) und seine Lage."""
         self.overlay: list[Entity] = []
         """Zusätzliche Vorschau-Elemente (z. B. Ergebnis der Vektorisierung)."""
+        self.stock_rect: tuple[Vec2, Vec2] | None = None
+        """Rohteil (linke untere, rechte obere Ecke) als Rahmen (M6.2)."""
         doc.changed.connect(self._on_doc_changed)
 
     # --- Dokument und Befehl ----------------------------------------------------
@@ -191,6 +194,8 @@ class Canvas(QWidget):
                        for u in (0, image.width()) for v in (0, image.height())]
             entities = [*entities, Line("bild", "", corners[0], corners[3])]
             entities.append(Line("bild2", "", corners[1], corners[2]))
+        if entities and self.stock_rect is not None:
+            entities.append(Line("rohteil", "", *self.stock_rect))
         if entities:
             boxes = [bbox(e) for e in entities]
             lo = Vec2(min(b[0].x for b in boxes), min(b[0].y for b in boxes))
@@ -393,6 +398,7 @@ class Canvas(QWidget):
         p.fillRect(self.rect(), COLOR_BG)
         self._paint_grid(p)
         self._paint_background(p)
+        self._paint_stock(p)
         self._paint_axes(p)
         self._paint_entities(p)
         self._paint_rel_zero(p)
@@ -520,6 +526,29 @@ class Canvas(QWidget):
         p.setTransform(t)
         p.drawImage(0, 0, image)
         p.restore()
+
+    def set_stock_rect(self, rect: tuple[Vec2, Vec2] | None) -> None:
+        """Rohteil-Rahmen setzen; „Zoom Alles“ zeigt bei leerer Zeichnung das Rohteil."""
+        self.stock_rect = rect
+        if rect is not None:
+            self.home_rect = rect
+        self.update()
+
+    def _paint_stock(self, p: QPainter) -> None:
+        """Rohteil als gestrichelter Rahmen mit leichter Füllung."""
+        if self.stock_rect is None:
+            return
+        lo, hi = self.stock_rect
+        x0, y0 = self.view.to_screen(Vec2(lo.x, hi.y))
+        x1, y1 = self.view.to_screen(Vec2(hi.x, lo.y))
+        rect = QRectF(QPointF(x0, y0), QPointF(x1, y1))
+        fill = QColor(COLOR_STOCK)
+        fill.setAlpha(22)
+        p.fillRect(rect, fill)
+        pen = QPen(COLOR_STOCK, 1.5, Qt.PenStyle.DashLine)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(rect)
 
     def _paint_overlay(self, p: QPainter) -> None:
         if not self.overlay:
