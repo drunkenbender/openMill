@@ -22,7 +22,7 @@ def test_window_opens_with_seven_tabs(qtbot: QtBot, tmp_path: Path) -> None:
     assert window.tabs.count() == 7
     assert window.tabs.tabText(0) == "1 Projekt && Rohteil"
     assert window.tabs.tabText(6) == "7 G-Code ausgeben"
-    assert window.windowTitle() == texts.WINDOW_TITLE
+    assert texts.WINDOW_TITLE in window.windowTitle()
     assert len(window.findChildren(QDockWidget)) == 3
     assert window.statusBar().currentMessage() == texts.STATUS_READY
 

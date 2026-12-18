@@ -110,6 +110,21 @@ class Document:
         """Alle Elemente einer Ebene."""
         return [e for e in self._state.entities if e.layer == layer_id]
 
+    def selectable_entities(self) -> list[Entity]:
+        """Elemente, die man anklicken darf: Ebene sichtbar und nicht gesperrt."""
+        ok = {layer.id for layer in self.layers if layer.visible and not layer.locked}
+        return [e for e in self._state.entities if e.layer in ok]
+
+    def visible_entities(self) -> list[Entity]:
+        """Elemente auf sichtbaren Ebenen (für die Zeichenfläche)."""
+        ok = {layer.id for layer in self.layers if layer.visible}
+        return [e for e in self._state.entities if e.layer in ok]
+
+    def cam_entities(self) -> list[Entity]:
+        """Elemente, die gefräst werden dürfen: alles außer Hilfslinien-Ebenen."""
+        ok = {layer.id for layer in self.layers if not layer.construction}
+        return [e for e in self._state.entities if e.layer in ok]
+
     # --- Elemente ändern ---------------------------------------------------
     def add(self, e: Entity) -> None:
         """Element hinzufügen."""

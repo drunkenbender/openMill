@@ -5,8 +5,8 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0 und M1 fertig** (Gerüst, Hauptfenster,
-> Geometriekern, Projektdatei, DXF).
+> (Meilensteine M0–M9). Stand: **M0, M1 und M2 fertig** (Gerüst, Hauptfenster,
+> Geometriekern, Projektdatei, DXF, Zeichenfläche und Zeichnen).
 
 ## Einrichten
 
@@ -76,7 +76,36 @@ Regeln: alle Maße in mm, Winkel in Grad, Y nach oben. Alle Texte der
 Oberfläche stehen in `src/openmill/ui/texts.py`. Jede Änderung an der
 Zeichnung ist rückgängig machbar.
 
-## Eingaben, die schon funktionieren (Kern, ab M2 auch in der Oberfläche)
+## Zeichnen (Reiter „3 Zeichnen“)
+
+| Gruppe | Varianten (Pfeil neben dem Knopf) |
+|---|---|
+| Linie | 2 Punkte (geht am Endpunkt weiter), Konturzug, Länge + Winkel, parallel im Abstand |
+| Kreis | Zentrum + Punkt, Zentrum + Radius, 2 Punkte, 3 Punkte, 2 Punkte + Radius, konzentrisch |
+| Bogen | Zentrum + Punkt + Winkel, 3 Punkte, tangential anschließend |
+| Rechteck | 2 Ecken, Mitte + Maße, mit Eckenradius |
+| Formen | Langloch, Vieleck |
+
+Bedienung für alle Befehle gleich: Die Zeile unten sagt, was als Nächstes
+kommt. Jeder Wert geht per Mausklick oder per Tastatur (Eingabezeile bzw.
+Felder X/Y, Enter). **Esc** bricht ab, **rechte Maustaste** nimmt den letzten
+Punkt zurück. Mausrad zoomt um den Mauszeiger, mittlere Maustaste verschiebt,
+**Strg+0** zeigt alles.
+
+Auswählen: Klick, Umschalt+Klick ergänzt; Fenster von links nach rechts wählt
+nur, was ganz innen liegt, von rechts nach links alles, was berührt wird.
+Blaue Griffe ziehen ändert das Element, **Entf** löscht. Alles ist mit
+**Strg+Z** rückgängig zu machen (Strg+Y wiederholt).
+
+Ebenen (linke Seitenleiste): Die markierte Ebene bekommt neue Elemente.
+Gesperrte Ebenen lassen sich nicht wählen, Hilfslinien-Ebenen werden nie
+gefräst.
+
+Hinweis zur Technik: Die Zeichenfläche ist ein eigenes `QWidget` statt der in
+der Spezifikation genannten `QGraphicsView`. So gibt es nur eine Kopie der
+Geometrie (im Kern), die direkt gemalt wird.
+
+## Eingaben, die schon funktionieren
 
 | Eingabe | Bedeutung |
 |---|---|
