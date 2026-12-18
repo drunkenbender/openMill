@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from openmill.core.document import Document
 from openmill.core.entities import (
     Arc,
     Circle,
@@ -136,3 +137,11 @@ def build_contours(entities: list[Entity], tol: float = 0.01) -> ContourResult:
                 f"(erlaubt sind {fmt_num(tol)} mm)."
             )
     return result
+
+
+def cam_contours(doc: Document, tol: float = 0.01) -> ContourResult:
+    """Konturen für die Fräsbahnen: wie :func:`build_contours`, aber ohne Hilfslinien.
+
+    Elemente auf Ebenen mit ``construction=True`` werden nie gefräst (M2.7).
+    """
+    return build_contours(doc.cam_entities(), tol)

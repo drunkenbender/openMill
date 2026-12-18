@@ -1,16 +1,23 @@
-"""Hauptfenster: Reiter 1–7, Seitenleisten, Statuszeile.
+"""Hauptfenster: Reiter 1–7, Seitenleisten, Menüs, Statuszeile.
 
 Fenstergröße, -position und die Lage der Seitenleisten werden beim Beenden in
 den Einstellungen gespeichert (Windows: Registry, Linux: ~/.config/OpenMill)
 und beim nächsten Start wiederhergestellt.
+
+Ab M2 ist der Reiter „3 Zeichnen“ belegt (:class:`DrawPage`), dazu Ebenen-
+und Eigenschaften-Panel sowie Datei-Menü (Projekt öffnen/speichern, DXF) und
+Rückgängig/Wiederholen.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSettings, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QDockWidget,
+    QFileDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -20,10 +27,22 @@ from PySide6.QtWidgets import (
 )
 
 from openmill import __version__
+from openmill.core.document import Document, Layer
+from openmill.core.entities import with_layer
+from openmill.core.units import new_id
+from openmill.core.vec import Vec2
+from openmill.io.dxf_io import DxfError, export_dxf, read_dxf
+from openmill.io.project_file import Project, ProjectFileError, load_project, save_project
 from openmill.ui import texts
+from openmill.ui.draw_page import DrawPage
+from openmill.ui.panels.layers import LayersPanel
+from openmill.ui.panels.properties import PropertiesPanel
 
 _KEY_GEOMETRY = "main_window/geometry"
 _KEY_STATE = "main_window/state"
+_KEY_LAST_DIR = "files/last_dir"
+DRAW_TAB = 2
+"""Index des Reiters „3 Zeichnen“."""
 
 
 def _placeholder_page() -> QWidget:
@@ -37,6 +56,10 @@ def _placeholder_page() -> QWidget:
     return page
 
 
+def _fmt(value: float) -> str:
+    return f"{value:.3f}".replace(".", ",")
+
+
 class MainWindow(QMainWindow):
     """Hauptfenster von OpenMill."""
 
@@ -44,61 +67,320 @@ class MainWindow(QMainWindow):
         super().__init__()
         # Tests übergeben eigene Einstellungen, damit nichts beim Benutzer landet.
         self._settings = settings if settings is not None else QSettings()
-        self.setWindowTitle(texts.WINDOW_TITLE)
+        self.project = Project()
+        self.path: Path | None = None
+        self._saved_state = self.project.document.state
+        self.ask_before_close = True
+        """Bei ungespeicherten Änderungen fragen (Tests schalten das ab)."""
         self.resize(1440, 900)
+
+        self.draw_page = DrawPage(self.project.document)
+        self.canvas = self.draw_page.canvas
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("tabs")
-        for title in texts.TABS:
-            self.tabs.addTab(_placeholder_page(), title)
-        self.tabs.setCurrentIndex(2)  # „3 Zeichnen“ ist der Hauptarbeitsplatz
+        for i, title in enumerate(texts.TABS):
+            page = self.draw_page if i == DRAW_TAB else _placeholder_page()
+            self.tabs.addTab(page, title)
+        self.tabs.setCurrentIndex(DRAW_TAB)  # „3 Zeichnen“ ist der Hauptarbeitsplatz
         self.setCentralWidget(self.tabs)
 
+        self.layers_panel = LayersPanel(self.project.document)
+        self.properties_panel = PropertiesPanel()
         self.dock_operations = self._add_dock(
-            texts.DOCK_OPERATIONS, Qt.DockWidgetArea.LeftDockWidgetArea
+            texts.DOCK_OPERATIONS, Qt.DockWidgetArea.LeftDockWidgetArea, QWidget()
         )
-        self.dock_layers = self._add_dock(texts.DOCK_LAYERS, Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.dock_layers = self._add_dock(
+            texts.DOCK_LAYERS, Qt.DockWidgetArea.LeftDockWidgetArea, self.layers_panel
+        )
         self.dock_properties = self._add_dock(
-            texts.DOCK_PROPERTIES, Qt.DockWidgetArea.RightDockWidgetArea
+            texts.DOCK_PROPERTIES, Qt.DockWidgetArea.RightDockWidgetArea, self.properties_panel
         )
 
         self._build_menus()
         self._build_status_bar()
+        self._connect()
         self._restore_settings()
+        self._doc_changed()
 
     # --- Aufbau ------------------------------------------------------------
-    def _add_dock(self, title: str, area: Qt.DockWidgetArea) -> QDockWidget:
+    def _add_dock(self, title: str, area: Qt.DockWidgetArea, widget: QWidget) -> QDockWidget:
         dock = QDockWidget(title, self)
         dock.setObjectName(f"dock_{title}")  # nötig, damit saveState die Lage speichert
-        dock.setWidget(QWidget())
+        dock.setWidget(widget)
         dock.setMinimumWidth(240)
         self.addDockWidget(area, dock)
         return dock
 
+    def _action(
+        self, text: str, slot: object, shortcut: QKeySequence | QKeySequence.StandardKey | None
+    ) -> QAction:
+        action = QAction(text, self)
+        if shortcut is not None:
+            action.setShortcut(shortcut)
+        action.triggered.connect(slot)
+        return action
+
     def _build_menus(self) -> None:
+        sk = QKeySequence.StandardKey
         file_menu = self.menuBar().addMenu(texts.MENU_FILE)
-        quit_action = QAction(texts.ACTION_QUIT, self)
-        quit_action.setShortcut(QKeySequence.StandardKey.Quit)
-        quit_action.triggered.connect(self.close)
-        file_menu.addAction(quit_action)
+        file_menu.addAction(self._action(texts.ACTION_NEW, self.new_project, sk.New))
+        file_menu.addAction(self._action(texts.ACTION_OPEN, self.open_project, sk.Open))
+        file_menu.addAction(self._action(texts.ACTION_SAVE, self.save, sk.Save))
+        file_menu.addAction(self._action(texts.ACTION_SAVE_AS, self.save_as, sk.SaveAs))
+        file_menu.addSeparator()
+        file_menu.addAction(self._action(texts.ACTION_IMPORT_DXF, self.import_dxf, None))
+        file_menu.addAction(self._action(texts.ACTION_EXPORT_DXF, self.export_dxf, None))
+        file_menu.addSeparator()
+        file_menu.addAction(self._action(texts.ACTION_QUIT, self.close, sk.Quit))
+
+        edit_menu = self.menuBar().addMenu(texts.MENU_EDIT)
+        self.undo_action = self._action(texts.ACTION_UNDO, self.undo, sk.Undo)
+        self.redo_action = self._action(texts.ACTION_REDO, self.redo, None)
+        # Strg+Y ist unter Windows üblich, Strg+Umschalt+Z unter Linux: beide gehen.
+        self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        edit_menu.addAction(self.undo_action)
+        edit_menu.addAction(self.redo_action)
+        edit_menu.addSeparator()
+        self.delete_action = self._action(
+            texts.ACTION_DELETE, self.delete_selected, QKeySequence(Qt.Key.Key_Delete)
+        )
+        edit_menu.addAction(self.delete_action)
+        edit_menu.addAction(self._action(texts.ACTION_SELECT_ALL, self.canvas.select_all,
+                                         sk.SelectAll))
+
+        view_menu = self.menuBar().addMenu(texts.MENU_VIEW)
+        view_menu.addAction(self._action(texts.ACTION_ZOOM_ALL, self.canvas.zoom_all,
+                                         QKeySequence("Ctrl+0")))
 
         help_menu = self.menuBar().addMenu(texts.MENU_HELP)
-        about_action = QAction(texts.ACTION_ABOUT, self)
-        about_action.triggered.connect(self._show_about)
-        help_menu.addAction(about_action)
+        help_menu.addAction(self._action(texts.ACTION_ABOUT, self._show_about, None))
 
     def _build_status_bar(self) -> None:
         bar = self.statusBar()
         self.cursor_label = QLabel(texts.STATUS_CURSOR.format(x="–", y="–"))
+        self.cursor_label.setObjectName("cursor_label")
+        self.cursor_label.setMinimumWidth(170)
+        self.rel_label = QLabel(texts.STATUS_CURSOR_REL_NONE)
+        self.rel_label.setObjectName("rel_label")
+        self.rel_label.setMinimumWidth(200)
         self.unit_label = QLabel(texts.STATUS_UNIT)
         bar.addPermanentWidget(self.cursor_label)
+        bar.addPermanentWidget(self.rel_label)
         bar.addPermanentWidget(self.unit_label)
         bar.showMessage(texts.STATUS_READY)
+
+    def _connect(self) -> None:
+        self.canvas.cursor_moved.connect(self.show_cursor)
+        self.canvas.selection_changed.connect(self._selection_changed)
+        self.draw_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
+        self.layers_panel.current_changed.connect(self.draw_page.set_layer)
+        self.project.document.changed.connect(self._doc_changed)
 
     def _show_about(self) -> None:
         QMessageBox.about(
             self, texts.ACTION_ABOUT.replace("&", ""), texts.ABOUT_TEXT.format(version=__version__)
         )
+
+    # --- Anzeige -----------------------------------------------------------
+    def show_cursor(self, world: Vec2) -> None:
+        """Statuszeile: Cursor X/Y mit 3 Nachkommastellen, Abstand und Winkel zum letzten Punkt."""
+        self.cursor_label.setText(texts.STATUS_CURSOR.format(x=_fmt(world.x), y=_fmt(world.y)))
+        last = self.draw_page.last_point()
+        if last is None:
+            self.rel_label.setText(texts.STATUS_CURSOR_REL_NONE)
+            return
+        d = world - last
+        angle = d.angle_deg() if d.length() > 0 else 0.0
+        self.rel_label.setText(
+            texts.STATUS_CURSOR_REL.format(dist=_fmt(d.length()), angle=_fmt(angle))
+        )
+
+    def _selection_changed(self) -> None:
+        self.properties_panel.show_selection(self.project.document, self.canvas.selected)
+
+    def _doc_changed(self) -> None:
+        doc = self.project.document
+        self.undo_action.setEnabled(doc.can_undo())
+        self.undo_action.setText(
+            texts.ACTION_UNDO_NAMED.format(name=doc.undo_name()) if doc.can_undo()
+            else texts.ACTION_UNDO
+        )
+        self.redo_action.setEnabled(doc.can_redo())
+        self._selection_changed()
+        self._update_title()
+
+    def is_modified(self) -> bool:
+        """Wurde die Zeichnung seit dem letzten Speichern geändert?"""
+        return self.project.document.state != self._saved_state
+
+    def _update_title(self) -> None:
+        name = self.path.name if self.path else texts.UNTITLED
+        star = "*" if self.is_modified() else ""
+        self.setWindowTitle(f"{name}{star} – {texts.WINDOW_TITLE}")
+
+    # --- Bearbeiten --------------------------------------------------------
+    def undo(self) -> None:
+        """Letzte Änderung zurücknehmen."""
+        self.project.document.undo()
+
+    def redo(self) -> None:
+        """Zurückgenommene Änderung wiederholen."""
+        self.project.document.redo()
+
+    def delete_selected(self) -> None:
+        """Ausgewählte Elemente löschen."""
+        count = self.canvas.delete_selected()
+        if count:
+            self.statusBar().showMessage(texts.MSG_DELETED.format(count=count), 4000)
+
+    # --- Dateien -----------------------------------------------------------
+    def _set_project(self, project: Project, path: Path | None) -> None:
+        self.project.document.changed.disconnect(self._doc_changed)
+        self.project = project
+        self.path = path
+        self._saved_state = project.document.state
+        project.document.changed.connect(self._doc_changed)
+        self.draw_page.select_mode()
+        self.canvas.set_document(project.document)
+        self.layers_panel.set_document(project.document)
+        self.canvas.zoom_all()
+        self._doc_changed()
+
+    def _ask_save(self) -> bool:
+        """Bei Änderungen fragen. False = Vorgang abbrechen."""
+        if not self.is_modified():
+            return True
+        answer = QMessageBox.question(
+            self,
+            texts.TITLE_UNSAVED,
+            texts.ASK_SAVE_CHANGES,
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            return self.save()
+        return answer == QMessageBox.StandardButton.Discard
+
+    def _last_dir(self) -> str:
+        value = self._settings.value(_KEY_LAST_DIR)
+        return str(value) if value else str(Path.home())
+
+    def _remember_dir(self, path: Path) -> None:
+        self._settings.setValue(_KEY_LAST_DIR, str(path.parent))
+
+    def new_project(self) -> None:
+        """Neues, leeres Projekt."""
+        if self._ask_save():
+            self._set_project(Project(), None)
+
+    def open_project(self) -> None:
+        """Projektdatei wählen und öffnen."""
+        if not self._ask_save():
+            return
+        name, _ = QFileDialog.getOpenFileName(
+            self, texts.TITLE_OPEN, self._last_dir(), texts.FILTER_PROJECT
+        )
+        if name:
+            self.load(Path(name))
+
+    def load(self, path: Path) -> bool:
+        """Projektdatei laden. Fehler werden angezeigt."""
+        try:
+            project = load_project(path)
+        except (OSError, ProjectFileError) as exc:
+            QMessageBox.critical(self, texts.TITLE_ERROR, str(exc))
+            return False
+        self._remember_dir(path)
+        self._set_project(project, path)
+        self.statusBar().showMessage(texts.MSG_LOADED.format(path=path), 5000)
+        return True
+
+    def save(self) -> bool:
+        """Speichern; ohne Dateinamen wie „Speichern unter“."""
+        if self.path is None:
+            return self.save_as()
+        return self.save_to(self.path)
+
+    def save_as(self) -> bool:
+        """Dateinamen wählen und speichern."""
+        name, _ = QFileDialog.getSaveFileName(
+            self, texts.TITLE_SAVE, self._last_dir(), texts.FILTER_PROJECT
+        )
+        if not name:
+            return False
+        path = Path(name)
+        if path.suffix.lower() != ".omp":
+            path = path.with_suffix(".omp")
+        return self.save_to(path)
+
+    def save_to(self, path: Path) -> bool:
+        """Projekt in ``path`` speichern."""
+        try:
+            save_project(path, self.project)
+        except OSError as exc:
+            QMessageBox.critical(self, texts.TITLE_ERROR, str(exc))
+            return False
+        self.path = path
+        self._saved_state = self.project.document.state
+        self._remember_dir(path)
+        self._update_title()
+        self.statusBar().showMessage(texts.MSG_SAVED.format(path=path), 5000)
+        return True
+
+    def import_dxf(self) -> None:
+        """DXF-Datei wählen und in die Zeichnung übernehmen."""
+        name, _ = QFileDialog.getOpenFileName(
+            self, texts.TITLE_IMPORT_DXF, self._last_dir(), texts.FILTER_DXF
+        )
+        if name:
+            self.import_dxf_file(Path(name))
+
+    def import_dxf_file(self, path: Path) -> int:
+        """DXF lesen; jede DXF-Ebene wird zu einer Ebene (gleichnamige werden benutzt)."""
+        try:
+            result = read_dxf(path)
+        except DxfError as exc:
+            QMessageBox.critical(self, texts.TITLE_ERROR, str(exc))
+            return 0
+        doc: Document = self.project.document
+        with doc.transaction(texts.ACTION_IMPORT_DXF.replace("&", "").rstrip(" …")):
+            by_name = {layer.name: layer.id for layer in doc.layers}
+            for e in result.entities:
+                if e.layer not in by_name:
+                    layer = Layer(new_id(), e.layer)
+                    doc.add_layer(layer)
+                    by_name[e.layer] = layer.id
+                doc.add(with_layer(e, by_name[e.layer]))
+        self._remember_dir(path)
+        self.canvas.zoom_all()
+        text = texts.MSG_DXF_IMPORTED.format(count=len(result.entities))
+        if result.warnings:
+            text += " " + " ".join(result.warnings)
+        self.statusBar().showMessage(text, 8000)
+        return len(result.entities)
+
+    def export_dxf(self) -> None:
+        """Sichtbare Zeichnung als DXF speichern (DXF-Ebenen = Ebenennamen)."""
+        name, _ = QFileDialog.getSaveFileName(
+            self, texts.TITLE_EXPORT_DXF, self._last_dir(), texts.FILTER_DXF
+        )
+        if not name:
+            return
+        path = Path(name)
+        if path.suffix.lower() != ".dxf":
+            path = path.with_suffix(".dxf")
+        doc = self.project.document
+        names = {layer.id: layer.name for layer in doc.layers}
+        entities = [with_layer(e, names[e.layer]) for e in doc.visible_entities()]
+        try:
+            export_dxf(path, entities)
+        except OSError as exc:
+            QMessageBox.critical(self, texts.TITLE_ERROR, str(exc))
+            return
+        self._remember_dir(path)
+        self.statusBar().showMessage(texts.MSG_DXF_EXPORTED.format(count=len(entities)), 5000)
 
     # --- Einstellungen -----------------------------------------------------
     def _restore_settings(self) -> None:
@@ -117,6 +399,15 @@ class MainWindow(QMainWindow):
         self._settings.setValue(_KEY_STATE, self.saveState())
         self._settings.sync()
 
+    def showEvent(self, event: object) -> None:  # Qt-Methodenname
+        super().showEvent(event)  # type: ignore[arg-type]
+        if not getattr(self, "_shown_once", False):
+            self._shown_once = True
+            self.canvas.zoom_all()
+
     def closeEvent(self, event: QCloseEvent) -> None:  # Qt-Methodenname
+        if self.ask_before_close and not self._ask_save():
+            event.ignore()
+            return
         self.save_settings()
         super().closeEvent(event)

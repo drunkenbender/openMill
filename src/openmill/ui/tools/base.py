@@ -1,0 +1,338 @@
+"""Gerüst der Zeichenbefehle (M2.2): jeder Befehl ist eine kleine Zustandsmaschine.
+
+Ein Befehl fragt der Reihe nach Werte ab (``Step``): einen Punkt, eine Zahl
+oder ein angeklicktes Element. Jeder Wert kommt entweder per Mausklick oder
+über die Eingabezeile. Sind alle Werte da, baut der Befehl das Element und gibt
+es an das Dokument (ein Undo-Schritt).
+
+Bedienung, für alle Befehle gleich:
+
+* **Esc** bricht den Befehl ab.
+* **Rechte Maustaste** nimmt den letzten Wert zurück (ohne Wert: Abbruch).
+* Zwischen den Klicks zeigt eine **Gummiband-Vorschau** das Ergebnis.
+
+Diese Datei importiert bewusst kein Qt: Die Befehle lassen sich so ohne
+Bildschirm testen. Die Zeichenfläche ruft nur ``click``, ``enter_text``,
+``back``, ``cancel`` und ``preview`` auf.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from openmill.core.construct import polyline
+from openmill.core.coords import eval_number, parse_point
+from openmill.core.document import Document
+from openmill.core.entities import Entity, Line, Polyline
+from openmill.core.selection import pick
+from openmill.core.units import EPS
+from openmill.core.vec import ORIGIN, Vec2
+from openmill.ui import texts
+
+StepKind = Literal["point", "number", "pick"]
+Values = list[Any]
+"""Bisherige Eingaben: Vec2 (Punkt), float (Zahl) oder Picked (Element)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Picked:
+    """Angeklicktes Element und die Stelle des Klicks."""
+
+    entity: Entity
+    at: Vec2
+
+
+@dataclass
+class ToolContext:
+    """Was ein Befehl von außen braucht."""
+
+    doc: Document
+    layer: str
+    """ID der aktuellen Ebene: dort landen neue Elemente."""
+    pick_tol: float = 1.0
+    """Fangradius beim Anklicken in mm (Zeichenfläche: 10 px umgerechnet)."""
+    message: Callable[[str], None] = lambda _text: None
+    """Meldung in der Statuszeile anzeigen."""
+    rel_zero: Vec2 = ORIGIN
+    """Relativer Nullpunkt (ab M3 setzbar)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    """Eine Eingabe des Befehls."""
+
+    kind: StepKind
+    prompt: str
+    from_point: Callable[[Values, Vec2], float] | None = None
+    """Nur bei Zahlen: Zahl aus einem Mausklick ableiten (z. B. Radius = Abstand)."""
+    accept: Callable[[Entity], bool] | None = None
+    """Nur bei Elementen: welche Elemente passen (z. B. nur Linien)."""
+    integer: bool = False
+    """Nur bei Zahlen: ganze Zahl verlangt."""
+
+
+Builder = Callable[[Values, str], list[Entity]]
+"""Baut aus allen Werten und der Ebenen-ID die neuen Elemente."""
+
+
+class Tool:
+    """Grundklasse aller Befehle (auch Auswahl)."""
+
+    title: str = ""
+
+    def __init__(self, ctx: ToolContext) -> None:
+        self.ctx = ctx
+
+    def prompt(self) -> str:
+        """Aufforderung für die Eingabezeile."""
+        return ""
+
+    def expects(self) -> StepKind | None:
+        """Was als Nächstes erwartet wird."""
+        return None
+
+    @property
+    def last_point(self) -> Vec2 | None:
+        """Zuletzt eingegebener Punkt (Bezug für @-Eingaben und die Statuszeile)."""
+        return None
+
+    def click(self, p: Vec2) -> None:
+        """Linke Maustaste an Weltpunkt ``p``."""
+
+    def enter_text(self, text: str) -> None:
+        """Text aus der Eingabezeile (Enter)."""
+
+    def back(self) -> bool:
+        """Rechte Maustaste: letzten Wert zurücknehmen. False = nichts mehr da."""
+        return False
+
+    def cancel(self) -> None:
+        """Esc: alles verwerfen und von vorn beginnen."""
+
+    def finish(self) -> None:
+        """Enter ohne Eingabe (z. B. Konturzug beenden)."""
+
+    def preview(self, cursor: Vec2) -> list[Entity]:
+        """Gummiband-Vorschau bei Mausposition ``cursor``."""
+        return []
+
+    # --- gemeinsame Hilfen ---------------------------------------------------
+    def _commit(self, new: list[Entity]) -> None:
+        """Neue Elemente als ein Undo-Schritt ins Dokument."""
+        if not new:
+            return
+        doc = self.ctx.doc
+        layer = doc.layer(self.ctx.layer)
+        if layer.locked or not layer.visible:
+            raise ValueError(texts.MSG_LAYER_LOCKED)
+        with doc.transaction(self.title):
+            for e in new:
+                doc.add(e)
+        self.ctx.message(texts.MSG_CREATED.format(what=self.title))
+
+
+class StepTool(Tool):
+    """Befehl aus einer festen Folge von Eingaben (die meisten Zeichenbefehle)."""
+
+    def __init__(
+        self,
+        ctx: ToolContext,
+        title: str,
+        steps: list[Step],
+        build: Builder,
+        keep: Callable[[Values, list[Entity]], Values] | None = None,
+    ) -> None:
+        super().__init__(ctx)
+        self.title = title
+        self.steps = steps
+        self.build = build
+        self.keep = keep
+        """Welche Werte nach dem Erstellen stehen bleiben (z. B. Linie: Endpunkt)."""
+        self.values: Values = []
+
+    # --- Zustand -------------------------------------------------------------
+    @property
+    def step(self) -> Step:
+        return self.steps[len(self.values)]
+
+    def prompt(self) -> str:
+        return self.step.prompt
+
+    def expects(self) -> StepKind:
+        return self.step.kind
+
+    @property
+    def last_point(self) -> Vec2 | None:
+        for v in reversed(self.values):
+            if isinstance(v, Vec2):
+                return v
+            if isinstance(v, Picked):
+                return v.at
+        return None
+
+    # --- Eingaben ------------------------------------------------------------
+    def click(self, p: Vec2) -> None:
+        step = self.step
+        if step.kind == "point":
+            self._push(p)
+        elif step.kind == "number":
+            if step.from_point is None:
+                self.ctx.message(texts.ERR_NEED_NUMBER)
+                return
+            try:
+                value = step.from_point(self.values, p)
+            except ValueError as exc:
+                self.ctx.message(str(exc))
+                return
+            self._push(value)
+        else:
+            candidates = self.ctx.doc.selectable_entities()
+            if step.accept is not None:
+                candidates = [e for e in candidates if step.accept(e)]
+            hit = pick(candidates, p, self.ctx.pick_tol)
+            if hit is None:
+                self.ctx.message(texts.ERR_NOTHING_PICKED)
+                return
+            self._push(Picked(hit, p))
+
+    def enter_text(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            self.finish()
+            return
+        step = self.step
+        try:
+            if step.kind == "point":
+                self._push(parse_point(text, self.last_point, self.ctx.rel_zero))
+            elif step.kind == "number":
+                value = eval_number(text)
+                if step.integer:
+                    if abs(value - round(value)) > EPS:
+                        raise ValueError(texts.ERR_WHOLE_NUMBER)
+                    value = float(round(value))
+                self._push(value)
+            else:
+                raise ValueError(texts.ERR_NEED_PICK)
+        except ValueError as exc:
+            self.ctx.message(str(exc))
+
+    def back(self) -> bool:
+        if not self.values:
+            return False
+        self.values.pop()
+        return True
+
+    def cancel(self) -> None:
+        self.values.clear()
+
+    # --- Vorschau ------------------------------------------------------------
+    def _cursor_value(self, cursor: Vec2) -> Any:
+        step = self.step
+        if step.kind == "point":
+            return cursor
+        if step.kind == "number" and step.from_point is not None:
+            try:
+                return step.from_point(self.values, cursor)
+            except (ValueError, ZeroDivisionError):
+                return None
+        return None
+
+    def preview(self, cursor: Vec2) -> list[Entity]:
+        value = self._cursor_value(cursor)
+        if value is not None and len(self.values) + 1 == len(self.steps):
+            try:
+                return self.build([*self.values, value], self.ctx.layer)
+            except (ValueError, ZeroDivisionError):
+                return []
+        # Zwischenschritt: Gummiband vom letzten Punkt zum Mauszeiger
+        last = self.last_point
+        if last is not None and last.distance_to(cursor) > EPS:
+            return [Line("vorschau", self.ctx.layer, last, cursor)]
+        return []
+
+    # --- intern --------------------------------------------------------------
+    def _push(self, value: Any) -> None:
+        self.values.append(value)
+        if len(self.values) < len(self.steps):
+            return
+        try:
+            created = self.build(self.values, self.ctx.layer)
+            self._commit(created)
+        except ValueError as exc:
+            self.ctx.message(str(exc))
+            self.values.pop()  # letzte Eingabe war unpassend
+            return
+        self.values = self.keep(self.values, created) if self.keep else []
+
+
+class PolylineTool(Tool):
+    """Konturzug: beliebig viele Punkte, ein einziges Element.
+
+    Enter ohne Eingabe beendet offen; ein Klick auf den Anfangspunkt schließt.
+    """
+
+    def __init__(self, ctx: ToolContext, title: str) -> None:
+        super().__init__(ctx)
+        self.title = title
+        self.points: list[Vec2] = []
+
+    def prompt(self) -> str:
+        return texts.P_POLY_NEXT if self.points else texts.P_FIRST_POINT
+
+    def expects(self) -> StepKind:
+        return "point"
+
+    @property
+    def last_point(self) -> Vec2 | None:
+        return self.points[-1] if self.points else None
+
+    def click(self, p: Vec2) -> None:
+        self._add(p)
+
+    def enter_text(self, text: str) -> None:
+        if not text.strip():
+            self.finish()
+            return
+        try:
+            self._add(parse_point(text, self.last_point, self.ctx.rel_zero))
+        except ValueError as exc:
+            self.ctx.message(str(exc))
+
+    def _add(self, p: Vec2) -> None:
+        if len(self.points) >= 3 and p.distance_to(self.points[0]) <= self.ctx.pick_tol / 2:
+            self._make(closed=True)
+            return
+        if self.points and p.distance_to(self.points[-1]) <= EPS:
+            return  # gleicher Punkt doppelt
+        self.points.append(p)
+
+    def finish(self) -> None:
+        if len(self.points) >= 2:
+            self._make(closed=False)
+
+    def _make(self, closed: bool) -> None:
+        try:
+            self._commit([polyline(self.points, self.ctx.layer, closed)])
+        except ValueError as exc:
+            self.ctx.message(str(exc))
+            return
+        self.points = []
+
+    def back(self) -> bool:
+        if not self.points:
+            return False
+        self.points.pop()
+        return True
+
+    def cancel(self) -> None:
+        self.points = []
+
+    def preview(self, cursor: Vec2) -> list[Entity]:
+        if not self.points:
+            return []
+        pts = [*self.points, cursor]
+        verts = tuple((p, 0.0) for p in pts)
+        return [Polyline("vorschau", self.ctx.layer, verts, False)]
+
