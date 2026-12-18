@@ -5,12 +5,32 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0 bis M8 fertig** (Gerüst, Hauptfenster,
+> (Meilensteine M0–M9). Stand: **M0 bis M9 fertig**, Abnahme an der Maschine offen (Gerüst, Hauptfenster,
 > Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen,
 > Bearbeiten, boolesche Operationen, Bild vektorisieren, Werkzeuge, Rohteil,
-> Maschine, Fräsbahnen, G-Code und Simulation).
+> Maschine, Fräsbahnen, G-Code, Simulation, Installer).
 
-## Einrichten
+## Installieren (ohne Python)
+
+| System | Datei | So geht's |
+|---|---|---|
+| Windows 11 | `OpenMill-Setup.exe` | doppelklicken, „Weiter“. Keine Adminrechte nötig. Startmenü-Eintrag, auf Wunsch Desktop-Symbol, `.omp`-Dateien öffnen sich mit OpenMill. |
+| Windows 11 | `OpenMill-Windows.zip` | ohne Installation: entpacken, `OpenMill.exe` starten |
+| Linux Mint 22.3 | `openmill_<version>_amd64.deb` | doppelklicken → „Paket installieren“ (oder `sudo apt install ./openmill_*.deb`). Eintrag im Menü unter Grafik. |
+| Linux Mint 22.3 | `OpenMill-x86_64.AppImage` | ohne Installation: Rechtsklick → Eigenschaften → „Als Programm ausführen“, dann doppelklicken |
+
+Die Pakete baut das CI bei jedem Push und prüft sie: Selbsttest
+(`OpenMill --smoke-test datei.anc`: Beispielprojekt öffnen, G-Code schreiben,
+simulieren), Windows zusätzlich nach leiser Installation, Linux auf einem
+frischen Ubuntu 24.04 (Basis von Mint 22.3). Selbst bauen: siehe
+`.github/workflows/tests.yml`, `packaging/windows/openmill.iss` (Inno Setup)
+und `packaging/linux/build_linux.sh`.
+
+Zum Ausprobieren: **Hilfe → Beispielprojekt öffnen** (Werkzeugtafel
+420 × 300 mm mit Taschen und Schlichten). Abnahme an der Maschine:
+[ABNAHME.md](ABNAHME.md).
+
+## Einrichten (Entwicklung)
 
 Voraussetzung: Python 3.12 (Linux Mint 22.3 bringt es mit; Windows: von
 python.org installieren, Haken bei „Add to PATH“).

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from openmill import __version__
+from openmill.cam.datafiles import default_data_dir
 from openmill.cam.stock import stock_rect
 from openmill.core.document import Document, Layer
 from openmill.core.entities import with_layer
@@ -51,6 +52,8 @@ from openmill.ui.simulation_page import SimulationPage
 from openmill.ui.tools_page import ToolsPage
 from openmill.ui.vectorize_page import VectorizePage
 
+EXAMPLE_PROJECT = default_data_dir() / "examples" / "Beispiel_Shadowboard.omp"
+"""Mitgeliefertes Beispiel (Hilfe → Beispielprojekt öffnen, Selbsttest)."""
 _KEY_GEOMETRY = "main_window/geometry"
 _KEY_STATE = "main_window/state"
 _KEY_LAST_DIR = "files/last_dir"
@@ -210,6 +213,7 @@ class MainWindow(QMainWindow):
         extras_menu.addAction(self._action(texts.ACTION_SHORTCUTS, self.edit_shortcuts, None))
 
         help_menu = self.menuBar().addMenu(texts.MENU_HELP)
+        help_menu.addAction(self._action(texts.ACTION_EXAMPLE, self.open_example, None))
         help_menu.addAction(self._action(texts.ACTION_ABOUT, self._show_about, None))
 
     def _build_status_bar(self) -> None:
@@ -480,6 +484,17 @@ class MainWindow(QMainWindow):
         )
         if name:
             self.load(Path(name))
+
+    def open_example(self) -> bool:
+        """Mitgeliefertes Beispielprojekt öffnen (als neues, ungespeichertes Projekt)."""
+        if not self._ask_save():
+            return False
+        if not self.load(EXAMPLE_PROJECT):
+            return False
+        self.path = None  # nicht in den Programmordner zurückspeichern
+        self._extra_modified = True
+        self._update_title()
+        return True
 
     def load(self, path: Path) -> bool:
         """Projektdatei laden. Fehler werden angezeigt."""

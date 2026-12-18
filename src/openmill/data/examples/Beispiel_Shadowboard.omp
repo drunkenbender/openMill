@@ -1,0 +1,266 @@
+{
+  "format_version": 1,
+  "name": "Beispiel Shadowboard",
+  "units": "mm",
+  "machine": "haas",
+  "stock": {
+    "type": "box",
+    "size": [420, 300, 35],
+    "origin": "top_left",
+    "material": "MDF"
+  },
+  "layers": [
+    {
+      "id": "L1",
+      "name": "Konturen",
+      "visible": true,
+      "locked": false,
+      "construction": false
+    },
+    {
+      "id": "L2",
+      "name": "Hilfslinien",
+      "visible": true,
+      "locked": false,
+      "construction": true
+    }
+  ],
+  "entities": [
+    {
+      "id": "ee4bf30fa7c74964bd7d8003e4ea303d",
+      "layer": "L1",
+      "type": "polyline",
+      "closed": true,
+      "vertices": [
+        {
+          "p": [45, -70],
+          "bulge": 0
+        },
+        {
+          "p": [235, -70],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [250, -55],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [235, -40],
+          "bulge": 0
+        },
+        {
+          "p": [45, -40],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [30, -55],
+          "bulge": 0.414213562
+        }
+      ]
+    },
+    {
+      "id": "adbb41618e6b4307ba49dd30147b360b",
+      "layer": "L1",
+      "type": "polyline",
+      "closed": true,
+      "vertices": [
+        {
+          "p": [42.5, -120],
+          "bulge": 0
+        },
+        {
+          "p": [267.5, -120],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [280, -107.5],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [267.5, -95],
+          "bulge": 0
+        },
+        {
+          "p": [42.5, -95],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [30, -107.5],
+          "bulge": 0.414213562
+        }
+      ]
+    },
+    {
+      "id": "e62b858c4b694fb4a909a550fc676282",
+      "layer": "L1",
+      "type": "polyline",
+      "closed": true,
+      "vertices": [
+        {
+          "p": [38, -185],
+          "bulge": 0
+        },
+        {
+          "p": [292, -185],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [300, -177],
+          "bulge": 0
+        },
+        {
+          "p": [300, -153],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [292, -145],
+          "bulge": 0
+        },
+        {
+          "p": [38, -145],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [30, -153],
+          "bulge": 0
+        },
+        {
+          "p": [30, -177],
+          "bulge": 0.414213562
+        }
+      ]
+    },
+    {
+      "id": "ae20a878ac264a54895f9bc28505321f",
+      "layer": "L1",
+      "type": "polyline",
+      "closed": true,
+      "vertices": [
+        {
+          "p": [35, -265],
+          "bulge": 0
+        },
+        {
+          "p": [265, -265],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [270, -260],
+          "bulge": 0
+        },
+        {
+          "p": [270, -220],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [265, -215],
+          "bulge": 0
+        },
+        {
+          "p": [35, -215],
+          "bulge": 0.414213562
+        },
+        {
+          "p": [30, -220],
+          "bulge": 0
+        },
+        {
+          "p": [30, -260],
+          "bulge": 0.414213562
+        }
+      ]
+    },
+    {
+      "id": "nuss1",
+      "layer": "L1",
+      "type": "circle",
+      "center": [345, -60],
+      "radius": 22
+    },
+    {
+      "id": "nuss2",
+      "layer": "L1",
+      "type": "circle",
+      "center": [345, -130],
+      "radius": 17
+    },
+    {
+      "id": "nuss3",
+      "layer": "L1",
+      "type": "circle",
+      "center": [345, -190],
+      "radius": 12
+    },
+    {
+      "id": "nuss4",
+      "layer": "L1",
+      "type": "circle",
+      "center": [345, -245],
+      "radius": 15
+    }
+  ],
+  "operations": [
+    {
+      "id": "tasche",
+      "name": "Taschen vorfräsen",
+      "enabled": true,
+      "type": "pocket",
+      "tool": "T01",
+      "geometry": [
+        "ee4bf30fa7c74964bd7d8003e4ea303d",
+        "adbb41618e6b4307ba49dd30147b360b",
+        "e62b858c4b694fb4a909a550fc676282",
+        "ae20a878ac264a54895f9bc28505321f",
+        "nuss1",
+        "nuss2",
+        "nuss3",
+        "nuss4"
+      ],
+      "depth": -15,
+      "stepdown": 7.5,
+      "stepover_pct": 40,
+      "stock_to_leave": 0.5,
+      "direction": "climb",
+      "entry": {
+        "type": "helix",
+        "radius": 3,
+        "angle": 3
+      },
+      "clearance": 3,
+      "safe_z": 10
+    },
+    {
+      "id": "schlichten",
+      "name": "Wände schlichten",
+      "enabled": true,
+      "type": "profile",
+      "tool": "T02",
+      "geometry": [
+        "ee4bf30fa7c74964bd7d8003e4ea303d",
+        "adbb41618e6b4307ba49dd30147b360b",
+        "e62b858c4b694fb4a909a550fc676282",
+        "ae20a878ac264a54895f9bc28505321f",
+        "nuss1",
+        "nuss2",
+        "nuss3",
+        "nuss4"
+      ],
+      "side": "inside",
+      "depth": -15,
+      "stepdown": 7.5,
+      "stock_to_leave": 0.0,
+      "direction": "climb",
+      "lead_in": {
+        "type": "arc",
+        "radius": 2
+      },
+      "tabs": {
+        "count": 0,
+        "width": 6,
+        "height": 2
+      },
+      "clearance": 3,
+      "safe_z": 10
+    }
+  ]
+}
