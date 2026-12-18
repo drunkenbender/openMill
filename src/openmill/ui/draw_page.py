@@ -11,7 +11,7 @@ Jeder Punkt lässt sich so auch ohne Maus eingeben.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -29,6 +29,7 @@ from openmill.core.document import Document
 from openmill.core.vec import Vec2
 from openmill.ui import texts
 from openmill.ui.canvas import Canvas
+from openmill.ui.snap_bar import SnapBar
 from openmill.ui.tools.base import ToolContext
 from openmill.ui.tools.catalog import GROUPS, TOOLS, ToolSpec, tool_by_key
 
@@ -39,10 +40,14 @@ class DrawPage(QWidget):
     message = Signal(str)
     """Meldung für die Statuszeile."""
 
-    def __init__(self, doc: Document, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, doc: Document, settings: QSettings, parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self.layer_id = doc.layers[0].id
         self.canvas = Canvas(doc)
+        self.snap_bar = SnapBar(settings)
+        self.canvas.snap_source = self.snap_bar
         self.current_spec: ToolSpec | None = None
         self._group_buttons: dict[str, QToolButton] = {}
 
@@ -53,6 +58,7 @@ class DrawPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.toolbar)
+        layout.addWidget(self.snap_bar)
         layout.addWidget(self.canvas, 1)
         layout.addWidget(input_bar)
 
@@ -60,6 +66,10 @@ class DrawPage(QWidget):
         self.canvas.tool_finished.connect(self.select_mode)
         self.canvas.text_typed.connect(self._typed_on_canvas)
         self.canvas.message.connect(self.message)
+        self.canvas.rel_zero_picked.connect(self._rel_zero_picked)
+        self.snap_bar.changed.connect(self.canvas.update)
+        self.snap_bar.set_rel_zero_requested.connect(self.pick_rel_zero)
+        self.snap_bar.rel_zero_lock_changed.connect(self._rel_zero_lock)
 
         # Esc bricht ab, Enter ohne Eingabe beendet (z. B. Konturzug)
         esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self)
@@ -107,7 +117,8 @@ class DrawPage(QWidget):
         row.setContentsMargins(6, 4, 6, 4)
         self.prompt_label = QLabel()
         self.prompt_label.setObjectName("prompt_label")
-        self.prompt_label.setMinimumWidth(320)
+        self.prompt_label.setMinimumWidth(200)
+        self.prompt_label.setWordWrap(True)
         self.x_edit = QLineEdit()
         self.x_edit.setObjectName("x_edit")
         self.x_edit.setPlaceholderText(texts.INPUT_X)
@@ -118,6 +129,7 @@ class DrawPage(QWidget):
         self.y_edit.setMaximumWidth(90)
         self.input = QLineEdit()
         self.input.setObjectName("command_input")
+        self.input.setMinimumWidth(170)
         self.input.setToolTip(texts.INPUT_LINE_TIP)
         self.input.setPlaceholderText("30,40   @10,0   @50<90")
         ok = QPushButton(texts.INPUT_OK)
@@ -132,6 +144,10 @@ class DrawPage(QWidget):
         row.addWidget(self.y_edit)
         row.addWidget(self.input, 1)
         row.addWidget(ok)
+        for action in (self.snap_bar.rel_zero_action, self.snap_bar.rel_lock_action):
+            button = QToolButton()
+            button.setDefaultAction(action)
+            row.addWidget(button)
         return bar
 
     # --- Befehle ------------------------------------------------------------------
@@ -142,6 +158,8 @@ class DrawPage(QWidget):
             layer=self.layer_id,
             pick_tol=self.canvas.pick_tolerance(),
             message=self.message.emit,
+            rel_zero=self.canvas.rel_zero,
+            rel_zero_locked=self.canvas.rel_zero_locked,
         )
 
     def start_tool(self, key: str) -> None:
@@ -179,6 +197,31 @@ class DrawPage(QWidget):
         self.layer_id = layer_id
         if self.canvas.tool is not None:
             self.canvas.tool.ctx.layer = layer_id
+
+    # --- Relativer Nullpunkt -----------------------------------------------------------
+    def pick_rel_zero(self) -> None:
+        """Nächster Klick auf die Zeichenfläche setzt den relativen Nullpunkt."""
+        self.canvas.picking_rel_zero = True
+        self.prompt_label.setText(texts.P_REL_ZERO)
+
+    def set_rel_zero(self, p: Vec2) -> None:
+        """Relativen Nullpunkt setzen (Bezug für @-Eingaben)."""
+        self.canvas.rel_zero = p
+        if self.canvas.tool is not None:
+            self.canvas.tool.ctx.rel_zero = p
+        self.canvas.update()
+
+    def _rel_zero_picked(self, p: Vec2) -> None:
+        self.set_rel_zero(p)
+        x, y = (f"{v:.3f}".replace(".", ",") for v in (p.x, p.y))
+        self.message.emit(texts.MSG_REL_ZERO.format(x=x, y=y))
+        self._update_prompt()
+
+    def _rel_zero_lock(self, locked: bool) -> None:
+        self.canvas.rel_zero_locked = locked
+        if self.canvas.tool is not None:
+            self.canvas.tool.ctx.rel_zero_locked = locked
+        self.canvas.update()
 
     # --- Eingabezeile -----------------------------------------------------------------
     def submit(self) -> None:

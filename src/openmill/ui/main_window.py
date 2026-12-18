@@ -34,9 +34,11 @@ from openmill.core.vec import Vec2
 from openmill.io.dxf_io import DxfError, export_dxf, read_dxf
 from openmill.io.project_file import Project, ProjectFileError, load_project, save_project
 from openmill.ui import texts
+from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from openmill.ui.draw_page import DrawPage
 from openmill.ui.panels.layers import LayersPanel
 from openmill.ui.panels.properties import PropertiesPanel
+from openmill.ui.shortcuts import load_keys, save_keys
 
 _KEY_GEOMETRY = "main_window/geometry"
 _KEY_STATE = "main_window/state"
@@ -74,7 +76,7 @@ class MainWindow(QMainWindow):
         """Bei ungespeicherten Änderungen fragen (Tests schalten das ab)."""
         self.resize(1440, 900)
 
-        self.draw_page = DrawPage(self.project.document)
+        self.draw_page = DrawPage(self.project.document, self._settings)
         self.canvas = self.draw_page.canvas
 
         self.tabs = QTabWidget()
@@ -152,6 +154,9 @@ class MainWindow(QMainWindow):
         view_menu = self.menuBar().addMenu(texts.MENU_VIEW)
         view_menu.addAction(self._action(texts.ACTION_ZOOM_ALL, self.canvas.zoom_all,
                                          QKeySequence("Ctrl+0")))
+
+        extras_menu = self.menuBar().addMenu(texts.MENU_EXTRAS)
+        extras_menu.addAction(self._action(texts.ACTION_SHORTCUTS, self.edit_shortcuts, None))
 
         help_menu = self.menuBar().addMenu(texts.MENU_HELP)
         help_menu.addAction(self._action(texts.ACTION_ABOUT, self._show_about, None))
@@ -233,6 +238,17 @@ class MainWindow(QMainWindow):
         count = self.canvas.delete_selected()
         if count:
             self.statusBar().showMessage(texts.MSG_DELETED.format(count=count), 4000)
+
+    def edit_shortcuts(self) -> None:
+        """Dialog Tastenbelegung; Änderungen gelten sofort und werden gespeichert."""
+        dialog = ShortcutsDialog(load_keys(self._settings), self)
+        if dialog.exec():
+            self.set_shortcuts(dialog.keys())
+
+    def set_shortcuts(self, keys: dict[str, str]) -> None:
+        """Neue Tastenbelegung übernehmen und speichern."""
+        save_keys(self._settings, keys)
+        self.draw_page.snap_bar.apply_keys(keys)
 
     # --- Dateien -----------------------------------------------------------
     def _set_project(self, project: Project, path: Path | None) -> None:
