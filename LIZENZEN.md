@@ -20,7 +20,6 @@ Prüfen mit: `pip install -e ".[dev]"` und danach `pip show <paket>` bzw.
 | ↳ MarkupSafe | von Jinja2 benötigt | BSD-3-Clause | M8 |
 | opencv-python-headless | Bild laden, Schwellwert, Filter | Apache-2.0 (enthält weitere Bibliotheken, siehe Paket-Lizenzdateien) | M5 |
 | pyclipr (Clipper2) | Offset, boolesche Operationen | Boost Software License 1.0 | M4 |
-| potracer | Vektorisierung (Potrace in reinem Python) | **GPL-2.0-or-later** | M5 |
 
 Optional, nur für die 3D-Ansicht (`pip install -e ".[view3d]"`, ab M8):
 
@@ -43,10 +42,8 @@ Optional, nur für die 3D-Ansicht (`pip install -e ".[view3d]"`, ab M8):
 * **LGPL (PySide6/Qt):** Für interne Nutzung ohne Auflagen. Bei Weitergabe
   muss Qt austauschbar bleiben; das ist bei der geplanten Auslieferung als
   Ordner (PyInstaller, Qt als eigene DLL/.so) erfüllt.
-* **GPL (potracer):** Für interne Nutzung in der Lehrwerkstatt ohne Auflagen.
-  Wird das Programm *außerhalb* der Firma weitergegeben, muss es dann
-  insgesamt unter GPL stehen. Falls das nicht gewünscht ist, lässt sich die
-  Vektorisierung in M5 auch nur mit OpenCV-Konturen und eigener Glättung
-  bauen (kein GPL). Entscheidung spätestens vor M5.
+* **Keine GPL-Pakete:** Die Vektorisierung (M5) nutzt nur OpenCV-Konturen
+  mit eigener Glättung. Das zunächst geplante `potracer` (GPL) wird nicht
+  verwendet; es wäre auch zu langsam für große Fotos gewesen.
 * Alle übrigen Lizenzen (MIT, BSD, Apache, Boost, PSF) sind freizügig.
 * Für OpenMill selbst ist noch keine Lizenz festgelegt (internes Projekt).

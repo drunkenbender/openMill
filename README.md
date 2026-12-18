@@ -5,9 +5,9 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0 bis M4 fertig** (Gerüst, Hauptfenster,
+> (Meilensteine M0–M9). Stand: **M0 bis M5 fertig** (Gerüst, Hauptfenster,
 > Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen,
-> Bearbeiten und boolesche Operationen).
+> Bearbeiten, boolesche Operationen und Bild vektorisieren).
 
 ## Einrichten
 
@@ -125,6 +125,23 @@ gefräst.
 Hinweis zur Technik: Die Zeichenfläche ist ein eigenes `QWidget` statt der in
 der Spezifikation genannten `QGraphicsView`. So gibt es nur eine Kopie der
 Geometrie (im Kern), die direkt gemalt wird.
+
+## Bild vektorisieren (Reiter „2 Bild vektorisieren“)
+
+1. **Bild laden …** (PNG, JPG, BMP, TIFF). Die linke obere Bildecke liegt im
+   Nullpunkt, wie die linke obere Ecke des Rohteils.
+2. **Maßstab** in mm pro Pixel eintragen oder **Maßstab über 2 Punkte …**:
+   zwei Punkte im Bild anklicken (z. B. die Enden eines Lineals) und den echten
+   Abstand eintippen. Drehung und Lage lassen sich ebenfalls einstellen.
+3. **Schwellwert**, Mindestfläche (gegen Staub), Glättung und Genauigkeit
+   einstellen. Die gefundenen Konturen erscheinen sofort grün über dem Bild;
+   „Schwarz-Weiß-Bild zeigen“ zeigt, was als Material erkannt wird.
+4. **Konturen übernehmen** legt sie auf eine neue Ebene „Vektorisiert 1“
+   (rückgängig machbar). Das Bild bleibt beim Zeichnen im Hintergrund sichtbar.
+
+Das Bild selbst wird nicht in die Projektdatei kopiert, nur sein Pfad, Maßstab
+und Lage. Die Vektorisierung nutzt nur OpenCV; das in der Spezifikation
+genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
 
 ## Eingaben, die schon funktionieren
 

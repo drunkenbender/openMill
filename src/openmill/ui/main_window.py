@@ -11,6 +11,7 @@ Rückgängig/Wiederholen.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSettings, Qt
@@ -39,10 +40,13 @@ from openmill.ui.draw_page import DrawPage
 from openmill.ui.panels.layers import LayersPanel
 from openmill.ui.panels.properties import PropertiesPanel
 from openmill.ui.shortcuts import load_keys, save_keys
+from openmill.ui.vectorize_page import VectorizePage
 
 _KEY_GEOMETRY = "main_window/geometry"
 _KEY_STATE = "main_window/state"
 _KEY_LAST_DIR = "files/last_dir"
+VECTORIZE_TAB = 1
+"""Index des Reiters „2 Bild vektorisieren“."""
 DRAW_TAB = 2
 """Index des Reiters „3 Zeichnen“."""
 
@@ -78,11 +82,15 @@ class MainWindow(QMainWindow):
 
         self.draw_page = DrawPage(self.project.document, self._settings)
         self.canvas = self.draw_page.canvas
+        self.vectorize_page = VectorizePage(self.project.document)
+        self._background_modified = False
+        """Bild oder Bildlage seit dem Speichern geändert (zählt wie eine Zeichnungsänderung)."""
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("tabs")
         for i, title in enumerate(texts.TABS):
-            page = self.draw_page if i == DRAW_TAB else _placeholder_page()
+            pages = {DRAW_TAB: self.draw_page, VECTORIZE_TAB: self.vectorize_page}
+            page = pages.get(i) or _placeholder_page()
             self.tabs.addTab(page, title)
         self.tabs.setCurrentIndex(DRAW_TAB)  # „3 Zeichnen“ ist der Hauptarbeitsplatz
         self.setCentralWidget(self.tabs)
@@ -179,6 +187,8 @@ class MainWindow(QMainWindow):
         self.canvas.cursor_moved.connect(self.show_cursor)
         self.canvas.selection_changed.connect(self._selection_changed)
         self.draw_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
+        self.vectorize_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
+        self.vectorize_page.background_changed.connect(self._background_changed)
         self.layers_panel.current_changed.connect(self.draw_page.set_layer)
         self.project.document.changed.connect(self._doc_changed)
 
@@ -216,8 +226,16 @@ class MainWindow(QMainWindow):
         self._update_title()
 
     def is_modified(self) -> bool:
-        """Wurde die Zeichnung seit dem letzten Speichern geändert?"""
-        return self.project.document.state != self._saved_state
+        """Wurde die Zeichnung (oder das Hintergrundbild) seit dem Speichern geändert?"""
+        return self._background_modified or self.project.document.state != self._saved_state
+
+    def _background_changed(self) -> None:
+        """Bild oder Lage geändert: ins Projekt übernehmen und auch beim Zeichnen zeigen."""
+        self.project.background_image = self.vectorize_page.bg
+        self.canvas.background = self.vectorize_page.drawable_background()
+        self.canvas.update()
+        self._background_modified = True
+        self._update_title()
 
     def _update_title(self) -> None:
         name = self.path.name if self.path else texts.UNTITLED
@@ -259,6 +277,16 @@ class MainWindow(QMainWindow):
         project.document.changed.connect(self._doc_changed)
         self.draw_page.select_mode()
         self.canvas.set_document(project.document)
+        self.vectorize_page.set_document(project.document)
+        bg = project.background_image
+        if bg is not None and path is not None and not Path(bg.path).is_absolute():
+            # relativer Bildpfad: bezogen auf den Ordner der Projektdatei
+            bg = replace(bg, path=str(path.parent / bg.path))
+            project.background_image = bg
+        self.vectorize_page.set_background(bg)
+        self.canvas.background = self.vectorize_page.drawable_background()
+        self._background_modified = False
+        self.vectorize_page.canvas.zoom_all()
         self.layers_panel.set_document(project.document)
         self.canvas.zoom_all()
         self._doc_changed()
@@ -340,6 +368,7 @@ class MainWindow(QMainWindow):
             return False
         self.path = path
         self._saved_state = self.project.document.state
+        self._background_modified = False
         self._remember_dir(path)
         self._update_title()
         self.statusBar().showMessage(texts.MSG_SAVED.format(path=path), 5000)
