@@ -20,6 +20,8 @@ def make(key: str, doc: Document | None = None, layer: str = "L1"):
 
 def test_every_tool_has_prompt() -> None:
     for spec in TOOLS:
+        if spec.instant:
+            continue
         tool, _, _ = make(spec.key)
         assert tool.prompt(), spec.key
 

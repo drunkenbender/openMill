@@ -14,6 +14,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QDoubleSpinBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QToolButton,
     QVBoxLayout,
     QWidget,
+    QWidgetAction,
 )
 
 from openmill.core.document import Document
@@ -30,8 +32,9 @@ from openmill.core.vec import Vec2
 from openmill.ui import texts
 from openmill.ui.canvas import Canvas
 from openmill.ui.snap_bar import SnapBar
-from openmill.ui.tools.base import ToolContext
-from openmill.ui.tools.catalog import GROUPS, TOOLS, ToolSpec, tool_by_key
+from openmill.ui.tools.base import ToolContext, ToolSpec
+from openmill.ui.tools.catalog import GROUPS, TOOLS, tool_by_key
+from openmill.ui.tools.edit_catalog import InstantTool
 
 
 class DrawPage(QWidget):
@@ -108,6 +111,25 @@ class DrawPage(QWidget):
             button.setToolTip(", ".join(s.title for s in specs))
             bar.addWidget(button)
             self._group_buttons[group] = button
+            if group == texts.GROUP_SHAPES:
+                bar.addSeparator()  # danach: Bearbeiten
+        # Optionen der booleschen Operationen stehen unten im Menü „Kontur“
+        contour_menu = self._group_buttons[texts.GROUP_CONTOUR].menu()
+        assert contour_menu is not None
+        contour_menu.addSeparator()
+        self.keep_originals = QAction(texts.KEEP_ORIGINALS, self)
+        self.keep_originals.setCheckable(True)
+        self.keep_originals.setToolTip(texts.KEEP_ORIGINALS_TIP)
+        contour_menu.addAction(self.keep_originals)
+        self.corner_radius = QDoubleSpinBox()
+        self.corner_radius.setPrefix(texts.CORNER_RADIUS + " ")
+        self.corner_radius.setSuffix(" mm")
+        self.corner_radius.setRange(0.0, 1000.0)
+        self.corner_radius.setDecimals(2)
+        self.corner_radius.setToolTip(texts.CORNER_RADIUS_TIP)
+        radius_action = QWidgetAction(contour_menu)
+        radius_action.setDefaultWidget(self.corner_radius)
+        contour_menu.addAction(radius_action)
         return bar
 
     def _build_input_bar(self) -> QWidget:
@@ -152,8 +174,11 @@ class DrawPage(QWidget):
 
     # --- Befehle ------------------------------------------------------------------
     def context(self) -> ToolContext:
-        """Kontext für einen neuen Befehl (Dokument, Ebene, Fangradius)."""
+        """Kontext für einen neuen Befehl (Dokument, Ebene, Fangradius, Auswahl)."""
         return ToolContext(
+            selection=[e.id for e in self.canvas.doc.entities if e.id in self.canvas.selected],
+            keep_originals=self.keep_originals.isChecked(),
+            corner_radius=self.corner_radius.value(),
             doc=self.canvas.doc,
             layer=self.layer_id,
             pick_tol=self.canvas.pick_tolerance(),
@@ -165,6 +190,15 @@ class DrawPage(QWidget):
     def start_tool(self, key: str) -> None:
         """Zeichenbefehl über seinen Kurznamen starten."""
         spec = tool_by_key(key)
+        if spec.needs_selection and not self.canvas.selected:
+            self.message.emit(texts.MSG_NEED_SELECTION.format(what=spec.title))
+            return
+        tool = spec.make(self.context())
+        if spec.instant:
+            assert isinstance(tool, InstantTool)
+            tool.execute()
+            self.canvas.update()
+            return
         self.current_spec = spec
         button = self._group_buttons[spec.group]
         button.setProperty("spec_key", key)  # Knopf merkt sich die letzte Variante
@@ -172,7 +206,7 @@ class DrawPage(QWidget):
         for b in self._group_buttons.values():
             b.setChecked(b is button)
         self.select_action.setChecked(False)
-        self.canvas.set_tool(spec.make(self.context()))
+        self.canvas.set_tool(tool)
         self.input.setFocus()
 
     def select_mode(self) -> None:
@@ -182,6 +216,7 @@ class DrawPage(QWidget):
             b.setChecked(False)
         self.select_action.setChecked(True)
         self.canvas.set_tool(None)
+        self._update_prompt()
 
     def escape(self) -> None:
         """Esc: Befehl abbrechen bzw. Auswahl aufheben."""
@@ -233,6 +268,7 @@ class DrawPage(QWidget):
             return
         tool.ctx.pick_tol = self.canvas.pick_tolerance()
         tool.enter_text(text)
+        self._finish_if_done()
         self._update_prompt()
         self.canvas.update()
 
@@ -245,9 +281,14 @@ class DrawPage(QWidget):
         self.x_edit.clear()
         self.y_edit.clear()
         self.canvas.tool.enter_text(f"{x};{y}")  # Semikolon: Komma bleibt Dezimalzeichen
+        self._finish_if_done()
         self._update_prompt()
         self.canvas.update()
         self.x_edit.setFocus()
+
+    def _finish_if_done(self) -> None:
+        if self.canvas.tool is not None and getattr(self.canvas.tool, "done", False):
+            self.select_mode()
 
     def _typed_on_canvas(self, text: str) -> None:
         self.input.setFocus()

@@ -5,8 +5,9 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0 bis M3 fertig** (Gerüst, Hauptfenster,
-> Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen).
+> (Meilensteine M0–M9). Stand: **M0 bis M4 fertig** (Gerüst, Hauptfenster,
+> Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen,
+> Bearbeiten und boolesche Operationen).
 
 ## Einrichten
 
@@ -85,6 +86,9 @@ Zeichnung ist rückgängig machbar.
 | Bogen | Zentrum + Punkt + Winkel, 3 Punkte, tangential anschließend |
 | Rechteck | 2 Ecken, Mitte + Maße, mit Eckenradius |
 | Formen | Langloch, Vieleck |
+| Ändern (erst auswählen) | Verschieben, Kopieren, Drehen, Spiegeln, Spiegeln (Kopie), Skalieren, Reihe, Verbinden, Richtung umkehren |
+| Trimmen | Trimmen, Beide trimmen, Kürzen/Verlängern, Brechen/Teilen, Abrunden, Fase |
+| Kontur | Offset (Seite per Klick), Vereinigen, Abziehen, Schnittmenge, XOR; im Menü: „Originale behalten“ und Ecken abrunden |
 
 Bedienung für alle Befehle gleich: Die Zeile unten sagt, was als Nächstes
 kommt. Jeder Wert geht per Mausklick oder per Tastatur (Eingabezeile bzw.

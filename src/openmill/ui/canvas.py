@@ -254,6 +254,8 @@ class Canvas(QWidget):
             self.tool.ctx.pick_tol = self.pick_tolerance()  # Zoom kann sich geändert haben
             self.tool.click(world)
             self.tool_state_changed.emit()
+            if getattr(self.tool, "done", False):
+                self.tool_finished.emit()  # z. B. Verschieben: einmal ausgeführt, fertig
             self.update()
             return
         self._grip = self._grip_at(pos)

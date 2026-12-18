@@ -61,7 +61,12 @@ def _fit(points: list[Vec2], i: int, j: int, tol: float) -> Segment | None:
         return line
     arc = arc_through(a, points[(i + j) // 2], b)
     if arc is not None and all(arc.distance_to(p) <= tol for p in inner):
-        return arc
+        # Auch die Mitten der Sehnen prüfen: Sonst könnte ein flacher Bogen eine
+        # lange gerade Kante (ohne Zwischenpunkte) „überbrücken“. Eine echte
+        # Bogen-Zerlegung hat dort höchstens den Sehnenfehler (≤ tol).
+        mids = [(points[k] + points[k + 1]) * 0.5 for k in range(i, j)]
+        if all(arc.distance_to(m) <= 2.0 * tol for m in mids):
+            return arc
     return None
 
 
