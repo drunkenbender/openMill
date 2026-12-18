@@ -79,7 +79,7 @@ def test_changed_contour_marks_stale_and_update_recomputes(window: MainWindow) -
     assert model.state(op) == STATE_OK
 
 
-def test_unchecked_operation_is_left_out(window: MainWindow) -> None:
+def test_unchecked_operation_is_left_out(window: MainWindow, qtbot: QtBot) -> None:
     a = add_square(window, 0, -50, 50)
     b = add_square(window, 100, -50, 50)
     first = make_op(window, "pocket", a)
@@ -90,6 +90,7 @@ def test_unchecked_operation_is_left_out(window: MainWindow) -> None:
     item = group.child(0)
     assert item is not None
     item.setCheckState(0, Qt.CheckState.Unchecked)  # Haken aus
+    qtbot.waitUntil(lambda: not window.ops_model.ops[0].enabled)
     assert [p.op_id for p in window.ops_model.program_paths()] == [second]
     assert [p.op_id for p in window.canvas.toolpaths] == [second]
 

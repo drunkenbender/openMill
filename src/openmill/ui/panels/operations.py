@@ -7,7 +7,7 @@ Update, Löschen und Kopieren. Veraltete Bahnen sind markiert.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -137,7 +137,10 @@ class OperationsPanel(QWidget):
             return
         op_id = item.data(0, ROLE_ID)
         if op_id:
-            self.model.set_enabled(str(op_id), item.checkState(0) == Qt.CheckState.Checked)
+            enabled = item.checkState(0) == Qt.CheckState.Checked
+            # Erst nach diesem Signal ändern: Das Modell baut den Baum neu auf und
+            # löscht dabei ``item`` – mitten im eigenen Signal stürzt Qt sonst ab.
+            QTimer.singleShot(0, lambda: self.model.set_enabled(str(op_id), enabled))
 
     def _double_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
         op_id = item.data(0, ROLE_ID)
