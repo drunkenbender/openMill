@@ -1,0 +1,27 @@
+{
+  "format_version": 1,
+  "name": "Shadowboard DDA-Tools",
+  "units": "mm",
+  "machine": "haas",
+  "stock": { "type": "box", "size": [420, 300, 35], "origin": "top_left", "material": "MDF" },
+  "layers": [
+    { "id": "L1", "name": "Konturen", "visible": true, "locked": false, "construction": false },
+    { "id": "L2", "name": "Hilfslinien", "visible": true, "locked": false, "construction": true }
+  ],
+  "background_image": { "path": "foto.jpg", "scale": 0.2, "offset": [0, 0], "rotation": 0, "visible": false },
+  "entities": [
+    { "id": "e1", "layer": "L1", "type": "line", "p1": [0, 0], "p2": [100, 0] },
+    { "id": "e2", "layer": "L1", "type": "arc", "center": [100, 20], "radius": 20, "start_angle": 270, "end_angle": 90, "ccw": true },
+    { "id": "e3", "layer": "L1", "type": "circle", "center": [50, 50], "radius": 10 },
+    { "id": "e4", "layer": "L1", "type": "polyline", "closed": true,
+      "vertices": [ { "p": [0, 0], "bulge": 0 }, { "p": [40, 0], "bulge": 0.4142 }, { "p": [40, 40], "bulge": 0 } ] }
+  ],
+  "operations": [
+    { "id": "op1", "name": "Tasche Gabelschlüssel", "enabled": true, "type": "pocket",
+      "tool": "T01", "geometry": ["e4"], "depth": -12.0, "stepdown": 4.0, "stepover_pct": 40,
+      "stock_to_leave": 0.2, "direction": "climb", "entry": { "type": "helix", "radius": 3, "angle": 3 } },
+    { "id": "op2", "name": "Schlichten Kontur", "enabled": true, "type": "profile",
+      "tool": "T02", "geometry": ["e4"], "side": "inside", "depth": -12.0, "stepdown": 12.0,
+      "direction": "climb", "lead_in": { "type": "arc", "radius": 2 }, "tabs": [] }
+  ]
+}
