@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from openmill.core.entities import Segment
 from openmill.core.units import EPS
 from openmill.core.vec import Vec2
@@ -52,20 +54,54 @@ def arc_through(a: Vec2, m: Vec2, b: Vec2) -> Segment | None:
     return Segment(a, b, math.tan(sweep / 4.0))
 
 
-def _fit(points: list[Vec2], i: int, j: int, tol: float) -> Segment | None:
+def _seg_dist(arr: np.ndarray, a: Vec2, b: Vec2) -> np.ndarray:
+    """Abstände der Punkte (N×2) zur Strecke a–b."""
+    ax, ay = a.x, a.y
+    dx, dy = b.x - ax, b.y - ay
+    den = dx * dx + dy * dy
+    px, py = arr[:, 0] - ax, arr[:, 1] - ay
+    t = np.clip((px * dx + py * dy) / den, 0.0, 1.0) if den > 0 else np.zeros(len(arr))
+    result: np.ndarray = np.hypot(px - t * dx, py - t * dy)
+    return result
+
+
+def _arc_dist(arr: np.ndarray, arc: Segment) -> np.ndarray:
+    """Abstände der Punkte zum Bogen: radial, wenn sie im Bogenbereich liegen, sonst zum Ende.
+
+    Ein Punkt liegt im Bogenbereich, wenn er auf derselben Seite der Sehne liegt
+    wie die Bogenmitte.
+    """
+    c, r = arc.center, arc.radius
+    radial = np.abs(np.hypot(arr[:, 0] - c.x, arr[:, 1] - c.y) - r)
+    a, b = arc.start, arc.end
+    mid = arc.point_at_length(arc.length() / 2)
+    chord = b - a
+    side_mid = chord.cross(mid - a)
+    side = chord.x * (arr[:, 1] - a.y) - chord.y * (arr[:, 0] - a.x)
+    on_arc = side * side_mid >= 0
+    ends = np.minimum(np.hypot(arr[:, 0] - a.x, arr[:, 1] - a.y),
+                      np.hypot(arr[:, 0] - b.x, arr[:, 1] - b.y))
+    result: np.ndarray = np.where(on_arc, radial, ends)
+    return result
+
+
+def _fit(points: list[Vec2], i: int, j: int, tol: float, arr: np.ndarray | None = None
+         ) -> Segment | None:
     """Passt ein Stück von points[i] bis points[j]? Gerade bevorzugt, sonst Bogen."""
+    if arr is None:
+        arr = np.array([[p.x, p.y] for p in points], dtype=float)
     a, b = points[i], points[j]
-    inner = points[i + 1 : j]
+    inner = arr[i + 1 : j]
     line = Segment(a, b, 0.0)
-    if all(line.distance_to(p) <= tol for p in inner):
+    if len(inner) == 0 or float(_seg_dist(inner, a, b).max()) <= tol:
         return line
     arc = arc_through(a, points[(i + j) // 2], b)
-    if arc is not None and all(arc.distance_to(p) <= tol for p in inner):
+    if arc is not None and float(_arc_dist(inner, arc).max()) <= tol:
         # Auch die Mitten der Sehnen prüfen: Sonst könnte ein flacher Bogen eine
         # lange gerade Kante (ohne Zwischenpunkte) „überbrücken“. Eine echte
         # Bogen-Zerlegung hat dort höchstens den Sehnenfehler (≤ tol).
-        mids = [(points[k] + points[k + 1]) * 0.5 for k in range(i, j)]
-        if all(arc.distance_to(m) <= 2.0 * tol for m in mids):
+        mids = (arr[i:j] + arr[i + 1 : j + 1]) * 0.5
+        if float(_arc_dist(mids, arc).max()) <= 2.0 * tol:
             return arc
     return None
 
@@ -73,6 +109,7 @@ def _fit(points: list[Vec2], i: int, j: int, tol: float) -> Segment | None:
 def fit_arcs(points: list[Vec2], tol: float = 0.01) -> list[Segment]:
     """Nähert eine Punktfolge durch Strecken und Bögen an (Abweichung ≤ ``tol``)."""
     pts = [p for k, p in enumerate(points) if k == 0 or p.distance_to(points[k - 1]) > EPS]
+    arr = np.array([[p.x, p.y] for p in pts], dtype=float)
     segs: list[Segment] = []
     i, n = 0, len(pts)
     while i < n - 1:
@@ -80,14 +117,14 @@ def fit_arcs(points: list[Vec2], tol: float = 0.01) -> list[Segment]:
         # 1. Schrittweite verdoppeln, bis es nicht mehr passt
         step, bad_j = 2, n
         while i + step < n:
-            seg = _fit(pts, i, i + step, tol)
+            seg = _fit(pts, i, i + step, tol, arr)
             if seg is None:
                 bad_j = i + step
                 break
             good_j, good = i + step, seg
             step *= 2
         else:
-            seg = _fit(pts, i, n - 1, tol)
+            seg = _fit(pts, i, n - 1, tol, arr)
             if seg is not None:
                 good_j, good = n - 1, seg
                 bad_j = n
@@ -95,7 +132,7 @@ def fit_arcs(points: list[Vec2], tol: float = 0.01) -> list[Segment]:
         lo, hi = good_j, min(bad_j, n)
         while hi - lo > 1:
             mid = (lo + hi) // 2
-            seg = _fit(pts, i, mid, tol)
+            seg = _fit(pts, i, mid, tol, arr)
             if seg is None:
                 hi = mid
             else:
