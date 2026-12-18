@@ -31,8 +31,12 @@ def _on_arc_part(p: Vec2, s: Segment) -> bool:
     return s.contains_angle(math.degrees(math.atan2(p.y - c.y, p.x - c.x)))
 
 
-def _on(p: Vec2, s: Segment) -> bool:
+def on_segment(p: Vec2, s: Segment) -> bool:
+    """Liegt der Punkt ``p`` (der auf der Geraden bzw. dem Kreis liegt) im Teilstück?"""
     return _on_arc_part(p, s) if s.is_arc else _on_line_part(p, s)
+
+
+_on = on_segment
 
 
 def line_line(a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2) -> Vec2 | None:

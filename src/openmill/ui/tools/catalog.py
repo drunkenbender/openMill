@@ -11,24 +11,21 @@ Kein Qt-Import: Die Befehle sind ohne Bildschirm testbar.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 
 from openmill.core import construct as c
 from openmill.core.entities import Arc, Circle, Entity, Line
 from openmill.core.vec import Vec2
 from openmill.ui import texts
-from openmill.ui.tools.base import Picked, PolylineTool, Step, StepTool, Tool, ToolContext, Values
-
-
-@dataclass(frozen=True, slots=True)
-class ToolSpec:
-    """Eintrag im Werkzeugmenü."""
-
-    key: str
-    """Kurzname, stabil (für Tests und spätere Tastenbelegung)."""
-    group: str
-    title: str
-    make: Callable[[ToolContext], Tool]
+from openmill.ui.tools.base import (
+    Picked,
+    PolylineTool,
+    Step,
+    StepTool,
+    Tool,
+    ToolContext,
+    ToolSpec,
+    Values,
+)
 
 
 # --- kleine Hilfen für die Eingaben --------------------------------------------
@@ -334,12 +331,19 @@ TOOLS: tuple[ToolSpec, ...] = (
 )
 """Alle Zeichenbefehle in Menü-Reihenfolge."""
 
+from openmill.ui.tools.edit_catalog import EDIT_TOOLS  # noqa: E402
+
+TOOLS = TOOLS + EDIT_TOOLS
+
 GROUPS: tuple[str, ...] = (
     texts.GROUP_LINE,
     texts.GROUP_CIRCLE,
     texts.GROUP_ARC,
     texts.GROUP_RECT,
     texts.GROUP_SHAPES,
+    texts.GROUP_MODIFY,
+    texts.GROUP_TRIM,
+    texts.GROUP_CONTOUR,
 )
 
 

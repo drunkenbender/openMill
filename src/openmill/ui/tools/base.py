@@ -19,7 +19,7 @@ Bildschirm testen. Die Zeichenfläche ruft nur ``click``, ``enter_text``,
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from openmill.core.construct import polyline
@@ -58,6 +58,12 @@ class ToolContext:
     rel_zero: Vec2 = ORIGIN
     """Relativer Nullpunkt (M3.2)."""
     rel_zero_locked: bool = False
+    selection: list[str] = field(default_factory=list)
+    """Beim Start ausgewählte Elemente (für Verschieben, Drehen …)."""
+    keep_originals: bool = False
+    """Boolesche Operationen: Originale behalten statt ersetzen."""
+    corner_radius: float = 0.0
+    """Boolesche Operationen: Ecken des Ergebnisses abrunden (0 = aus)."""
     """Gesperrt: @-Eingaben beziehen sich immer auf ``rel_zero``, sonst auf den letzten Punkt."""
 
 
@@ -75,8 +81,20 @@ class Step:
     """Nur bei Zahlen: ganze Zahl verlangt."""
 
 
-Builder = Callable[[Values, str], list[Entity]]
-"""Baut aus allen Werten und der Ebenen-ID die neuen Elemente."""
+@dataclass(frozen=True, slots=True)
+class Edit:
+    """Ergebnis eines Bearbeitungsbefehls: ``remove`` fällt weg, ``add`` kommt dazu.
+
+    Ein Element in ``add`` darf die ID eines entfernten Elements behalten
+    (z. B. nach Verschieben oder Trimmen).
+    """
+
+    remove: list[str]
+    add: list[Entity]
+
+
+Builder = Callable[[Values, str], "list[Entity] | Edit"]
+"""Baut aus allen Werten und der Ebenen-ID die neuen Elemente (oder eine Änderung)."""
 
 
 class Tool:
@@ -125,11 +143,22 @@ class Tool:
         """Bezugspunkt für @-Eingaben (None = relativer Nullpunkt)."""
         return None if self.ctx.rel_zero_locked else self.last_point
 
-    def _commit(self, new: list[Entity]) -> None:
-        """Neue Elemente als ein Undo-Schritt ins Dokument."""
+    def _commit(self, new: list[Entity] | Edit) -> None:
+        """Neue Elemente bzw. eine Änderung als ein Undo-Schritt ins Dokument."""
+        doc = self.ctx.doc
+        if isinstance(new, Edit):
+            if not new.remove and not new.add:
+                return
+            with doc.transaction(self.title):
+                if new.remove:
+                    doc.replace(new.remove, new.add)
+                else:
+                    for e in new.add:
+                        doc.add(e)
+            self.ctx.message(texts.MSG_DONE.format(what=self.title))
+            return
         if not new:
             return
-        doc = self.ctx.doc
         layer = doc.layer(self.ctx.layer)
         if layer.locked or not layer.visible:
             raise ValueError(texts.MSG_LAYER_LOCKED)
@@ -149,6 +178,7 @@ class StepTool(Tool):
         steps: list[Step],
         build: Builder,
         keep: Callable[[Values, list[Entity]], Values] | None = None,
+        finish_after: bool = False,
     ) -> None:
         super().__init__(ctx)
         self.title = title
@@ -156,6 +186,10 @@ class StepTool(Tool):
         self.build = build
         self.keep = keep
         """Welche Werte nach dem Erstellen stehen bleiben (z. B. Linie: Endpunkt)."""
+        self.finish_after = finish_after
+        """True: nach einmaliger Ausführung ist der Befehl fertig (z. B. Verschieben)."""
+        self.done = False
+        """Wird True, wenn ein Befehl mit ``finish_after`` ausgeführt wurde."""
         self.values: Values = []
 
     # --- Zustand -------------------------------------------------------------
@@ -249,9 +283,10 @@ class StepTool(Tool):
         value = self._cursor_value(cursor)
         if value is not None and len(self.values) + 1 == len(self.steps):
             try:
-                return self.build([*self.values, value], self.ctx.layer)
-            except (ValueError, ZeroDivisionError):
+                built = self.build([*self.values, value], self.ctx.layer)
+            except (ValueError, ZeroDivisionError, KeyError):
                 return []
+            return built.add if isinstance(built, Edit) else built
         # Zwischenschritt: Gummiband vom letzten Punkt zum Mauszeiger
         last = self.last_point
         if last is not None and last.distance_to(cursor) > EPS:
@@ -264,11 +299,16 @@ class StepTool(Tool):
         if len(self.values) < len(self.steps):
             return
         try:
-            created = self.build(self.values, self.ctx.layer)
-            self._commit(created)
-        except ValueError as exc:
-            self.ctx.message(str(exc))
+            built = self.build(self.values, self.ctx.layer)
+            self._commit(built)
+        except (ValueError, KeyError) as exc:
+            self.ctx.message(str(exc).strip("'\""))
             self.values.pop()  # letzte Eingabe war unpassend
+            return
+        created = built.add if isinstance(built, Edit) else built
+        if self.finish_after:
+            self.done = True
+            self.values = []
             return
         self.values = self.keep(self.values, created) if self.keep else []
 
@@ -342,3 +382,17 @@ class PolylineTool(Tool):
         verts = tuple((p, 0.0) for p in pts)
         return [Polyline("vorschau", self.ctx.layer, verts, False)]
 
+
+@dataclass(frozen=True, slots=True)
+class ToolSpec:
+    """Eintrag im Werkzeugmenü."""
+
+    key: str
+    """Kurzname, stabil (für Tests und spätere Tastenbelegung)."""
+    group: str
+    title: str
+    make: Callable[[ToolContext], Tool]
+    needs_selection: bool = False
+    """True: arbeitet mit der vorher getroffenen Auswahl (z. B. Verschieben)."""
+    instant: bool = False
+    """True: wird sofort ausgeführt, ohne weitere Eingaben (z. B. Verbinden)."""
