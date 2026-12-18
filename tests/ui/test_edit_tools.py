@@ -185,7 +185,7 @@ def test_boolean_accepts_closed_chain_of_lines() -> None:
     for i in range(4):
         doc.add(Line(f"l{i}", "L1", pts[i], pts[(i + 1) % 4]))
     doc.add(c.rectangle(Vec2(5, 5), Vec2(15, 15), "L1"))
-    tool, msgs = make("union", doc)
+    tool, _ = make("union", doc)
     tool.click(Vec2(5, 0))  # auf Linie l0
     tool.click(Vec2(15, 10))
     (result,) = doc.entities

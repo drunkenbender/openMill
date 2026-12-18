@@ -100,16 +100,38 @@ Zeichnung ist rückgängig machbar.
 
 ## Zeichnen (Reiter „3 Zeichnen“)
 
-| Gruppe | Varianten (Pfeil neben dem Knopf) |
+Alle Befehle liegen als Symbole in **Werkzeugleisten** (aufgebaut wie in
+alphaCAM): oben Datei, Zeichnen (Linie, Kreis, Bogen, Rechteck, Formen),
+Ändern, Trimmen, Kontur und NC (Werkzeuge, Tasche, Konturfräsen, Berechnen,
+Simulation, G-Code); unten die Fang-Leiste. Jede Leiste lässt sich am Griff
+links verschieben oder an einen anderen Fensterrand ziehen. Unter
+**Ansicht > Werkzeugleisten** lassen sich Leisten ein- und ausblenden,
+„Beschriftung unter den Symbolen“ schaltet die Texte ab, „Werkzeugleisten
+zurücksetzen“ stellt die Grundanordnung wieder her. Die Anordnung wird
+gespeichert.
+
+| Leiste | Befehle |
 |---|---|
-| Linie | 2 Punkte (geht am Endpunkt weiter), Konturzug, Länge + Winkel, parallel im Abstand |
+| Linie | Auswählen, 2 Punkte (geht am Endpunkt weiter), Konturzug, Länge + Winkel, parallel im Abstand |
 | Kreis | Zentrum + Punkt, Zentrum + Radius, 2 Punkte, 3 Punkte, 2 Punkte + Radius, konzentrisch |
 | Bogen | Zentrum + Punkt + Winkel, 3 Punkte, tangential anschließend |
 | Rechteck | 2 Ecken, Mitte + Maße, mit Eckenradius |
 | Formen | Langloch, Vieleck |
 | Ändern (erst auswählen) | Verschieben, Kopieren, Drehen, Spiegeln, Spiegeln (Kopie), Skalieren, Reihe, Verbinden, Richtung umkehren |
 | Trimmen | Trimmen, Beide trimmen, Kürzen/Verlängern, Brechen/Teilen, Abrunden, Fase |
-| Kontur | Offset (Seite per Klick), Vereinigen, Abziehen, Schnittmenge, XOR; im Menü: „Originale behalten“ und Ecken abrunden |
+| Kontur | Offset (Seite per Klick), Vereinigen, Abziehen, Schnittmenge, XOR, „Originale behalten“, Eckenradius |
+
+Boolesche Operationen: Sind schon zwei oder mehr geschlossene Konturen
+ausgewählt, wirkt der Knopf sofort (Abziehen: größte Kontur minus die
+übrigen). Sonst nacheinander zwei Konturen anklicken. Als Kontur zählt auch
+ein geschlossener Zug aus einzelnen Linien und Bögen.
+
+Vektorisierte Konturen sind ein einziges Objekt („Geschlossene Kontur“);
+bei mehr als 12 Punkten werden keine Punktgriffe angezeigt.
+
+Symbole: Fang- und Zeichensymbole aus LibreCAD (CC0, siehe
+`src/openmill/data/icons/librecad/QUELLE.md`), übrige im gleichen Stil selbst
+erstellt.
 
 Bedienung für alle Befehle gleich: Die Zeile unten sagt, was als Nächstes
 kommt. Jeder Wert geht per Mausklick oder per Tastatur (Eingabezeile bzw.

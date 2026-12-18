@@ -37,6 +37,13 @@ Optional, nur für die 3D-Ansicht (`pip install -e ".[view3d]"`, ab M8):
 | ruff | Lint und Formatierung | MIT |
 | mypy | Typprüfung | MIT |
 
+## Symbole
+
+| Quelle | Lizenz |
+|---|---|
+| LibreCAD-Symbole (`data/icons/librecad`) | CC0 (gemeinfrei), siehe `QUELLE.md` |
+| Eigene Symbole (`data/icons/openmill`) | wie OpenMill |
+
 ## Was das für die Freigabe bedeutet
 
 * **LGPL (PySide6/Qt):** Für interne Nutzung ohne Auflagen. Bei Weitergabe
