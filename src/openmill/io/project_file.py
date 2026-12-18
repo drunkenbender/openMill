@@ -9,8 +9,8 @@ ergibt byte-gleiche Datei“:
 * Zahlenlisten wie Punkte ``[x, y]`` in einer Zeile,
 * immer ``\\n`` als Zeilenende, auch unter Windows.
 
-Bearbeitungen (``operations``) werden bis M7 unverändert als JSON-Objekte
-durchgereicht, damit nichts verloren geht.
+Bearbeitungen (``operations``) stehen als :class:`~openmill.cam.operations.Operation`
+im Projekt (ab M7).
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from openmill.cam.datafiles import DataFileError
+from openmill.cam.operations import Operation, op_from_dict, op_to_dict
 from openmill.cam.stock import Stock
 from openmill.core.document import DocState, Document, Layer
 from openmill.core.entities import Arc, Circle, Entity, Line, Polyline
@@ -59,7 +61,7 @@ class Project:
     stock: Stock = field(default_factory=Stock)
     document: Document = field(default_factory=Document)
     background_image: BackgroundImage | None = None
-    operations: list[dict[str, Any]] = field(default_factory=list)
+    operations: list[Operation] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +184,7 @@ def project_to_dict(project: Project) -> dict[str, Any]:
             "visible": bg.visible,
         }
     data["entities"] = [entity_to_dict(e) for e in project.document.entities]
-    data["operations"] = project.operations
+    data["operations"] = [op_to_dict(op) for op in project.operations]
     return data
 
 
@@ -239,6 +241,10 @@ def project_from_dict(data: dict[str, Any]) -> Project:
     if len(set(ids)) != len(ids):
         raise ProjectFileError("Element-IDs sind nicht eindeutig.")
     doc.reset(DocState(doc.layers, entities))
+    try:
+        operations = [op_from_dict(d) for d in data.get("operations", [])]
+    except DataFileError as exc:
+        raise ProjectFileError(str(exc)) from None
 
     return Project(
         name=str(data.get("name", "")),
@@ -247,7 +253,7 @@ def project_from_dict(data: dict[str, Any]) -> Project:
         stock=stock,
         document=doc,
         background_image=bg,
-        operations=list(data.get("operations", [])),
+        operations=operations,
     )
 
 

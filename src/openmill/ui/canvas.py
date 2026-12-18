@@ -35,6 +35,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+from openmill.cam.toolpath import ArcXY, Rapid, Toolpath
 from openmill.core.document import Document
 from openmill.core.entities import Circle, Entity, Line, bbox, segments_of
 from openmill.core.selection import grips, move_grip, pick, select_in_box
@@ -73,6 +74,9 @@ COLOR_SNAP = QColor("#ff5cf0")
 COLOR_REL_ZERO = QColor("#ffd54f")
 COLOR_OVERLAY = QColor("#00e676")
 COLOR_STOCK = QColor("#d9a066")
+COLOR_FEED = QColor("#3fa7ff")
+COLOR_FEED_ACTIVE = QColor("#ffb000")
+COLOR_RAPID = QColor("#ff5252")
 SNAP_PX = 10.0
 """Fangradius in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
 MARK_PX = 6.0
@@ -129,6 +133,10 @@ class Canvas(QWidget):
         self.overlay: list[Entity] = []
         """Zusätzliche Vorschau-Elemente (z. B. Ergebnis der Vektorisierung)."""
         self.stock_rect: tuple[Vec2, Vec2] | None = None
+        self.toolpaths: list[Toolpath] = []
+        """Fräsbahnen zum Anzeigen (M7): Vorschub durchgezogen, Eilgang gestrichelt."""
+        self.active_op: str | None = None
+        """Bahn dieser Bearbeitung hervorheben."""
         """Rohteil (linke untere, rechte obere Ecke) als Rahmen (M6.2)."""
         doc.changed.connect(self._on_doc_changed)
 
@@ -400,6 +408,7 @@ class Canvas(QWidget):
         self._paint_background(p)
         self._paint_stock(p)
         self._paint_axes(p)
+        self._paint_toolpaths(p)
         self._paint_entities(p)
         self._paint_rel_zero(p)
         self._paint_overlay(p)
@@ -549,6 +558,49 @@ class Canvas(QWidget):
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(rect)
+
+    def _toolpath_paths(self, tp: Toolpath) -> tuple[QPainterPath, QPainterPath]:
+        """Vorschub- und Eilgangwege einer Fräsbahn in Bildschirmkoordinaten (Draufsicht)."""
+        feed, rapid = QPainterPath(), QPainterPath()
+        pos: Vec2 | None = None
+        for m in tp.motions():
+            end = Vec2(m.x, m.y)
+            if pos is None:
+                pos = end
+                continue
+            target = rapid if isinstance(m, Rapid) else feed
+            if pos.distance_to(end) < 1e-9 and not isinstance(m, ArcXY):
+                continue
+            sx, sy = self.view.to_screen(pos)
+            target.moveTo(sx, sy)
+            if isinstance(m, ArcXY):
+                c = Vec2(pos.x + m.i, pos.y + m.j)
+                r = c.distance_to(pos)
+                a0 = math.atan2(pos.y - c.y, pos.x - c.x)
+                a1 = math.atan2(end.y - c.y, end.x - c.x)
+                sweep = a1 - a0
+                if m.cw and sweep >= -1e-12:
+                    sweep -= 2 * math.pi
+                elif not m.cw and sweep <= 1e-12:
+                    sweep += 2 * math.pi
+                cx, cy = self.view.to_screen(c)
+                rs = r * self.view.scale
+                target.arcTo(QRectF(cx - rs, cy - rs, 2 * rs, 2 * rs), math.degrees(a0),
+                             math.degrees(sweep))
+            else:
+                ex, ey = self.view.to_screen(end)
+                target.lineTo(ex, ey)
+            pos = end
+        return feed, rapid
+
+    def _paint_toolpaths(self, p: QPainter) -> None:
+        for tp in self.toolpaths:
+            active = tp.op_id == self.active_op
+            feed, rapid = self._toolpath_paths(tp)
+            p.setPen(QPen(COLOR_RAPID, 1.0, Qt.PenStyle.DashLine))
+            p.drawPath(rapid)
+            p.setPen(QPen(COLOR_FEED_ACTIVE if active else COLOR_FEED, 1.6 if active else 1.1))
+            p.drawPath(feed)
 
     def _paint_overlay(self, p: QPainter) -> None:
         if not self.overlay:

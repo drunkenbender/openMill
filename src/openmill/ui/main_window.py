@@ -39,7 +39,10 @@ from openmill.ui import texts
 from openmill.ui.data_store import DataStore
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from openmill.ui.draw_page import DrawPage
+from openmill.ui.operations_model import OperationsModel
+from openmill.ui.operations_page import OperationsPage
 from openmill.ui.panels.layers import LayersPanel
+from openmill.ui.panels.operations import OperationsPanel
 from openmill.ui.panels.properties import PropertiesPanel
 from openmill.ui.project_page import ProjectPage
 from openmill.ui.shortcuts import load_keys, save_keys
@@ -57,6 +60,8 @@ DRAW_TAB = 2
 """Index des Reiters „3 Zeichnen“."""
 TOOLS_TAB = 3
 """Index des Reiters „4 Werkzeuge“."""
+OPS_TAB = 4
+"""Index des Reiters „5 Bearbeitungen“."""
 
 
 def _placeholder_page() -> QWidget:
@@ -98,6 +103,9 @@ class MainWindow(QMainWindow):
         self.tools_page = ToolsPage(
             self.store, self.project_page.machine, lambda: self.project.stock.material
         )
+        self.ops_model = OperationsModel(self.project, self.store, self.project_page.machine)
+        self.operations_page = OperationsPage(self.project.document, self.ops_model)
+        self.operations_panel = OperationsPanel(self.ops_model)
         self._extra_modified = False
         """Bild, Rohteil oder Maschine seit dem Speichern geändert (nicht im Undo der Zeichnung)."""
 
@@ -109,6 +117,7 @@ class MainWindow(QMainWindow):
                 VECTORIZE_TAB: self.vectorize_page,
                 DRAW_TAB: self.draw_page,
                 TOOLS_TAB: self.tools_page,
+                OPS_TAB: self.operations_page,
             }
             page = pages.get(i) or _placeholder_page()
             self.tabs.addTab(page, title)
@@ -118,7 +127,7 @@ class MainWindow(QMainWindow):
         self.layers_panel = LayersPanel(self.project.document)
         self.properties_panel = PropertiesPanel()
         self.dock_operations = self._add_dock(
-            texts.DOCK_OPERATIONS, Qt.DockWidgetArea.LeftDockWidgetArea, QWidget()
+            texts.DOCK_OPERATIONS, Qt.DockWidgetArea.LeftDockWidgetArea, self.operations_panel
         )
         self.dock_layers = self._add_dock(
             texts.DOCK_LAYERS, Qt.DockWidgetArea.LeftDockWidgetArea, self.layers_panel
@@ -215,12 +224,18 @@ class MainWindow(QMainWindow):
         self.draw_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.vectorize_page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.vectorize_page.background_changed.connect(self._background_changed)
-        for page in (self.project_page, self.tools_page):
+        for page in (self.project_page, self.tools_page, self.operations_page):
             page.message.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.project_page.stock_changed.connect(self._stock_changed)
         self.project_page.machine_changed.connect(self._machine_changed)
         self.project_page.name_changed.connect(self._mark_modified)
         self.store.machines_changed.connect(self._show_machine_warning)
+        self.ops_model.modified.connect(self._mark_modified)
+        self.ops_model.changed.connect(self._show_toolpaths)
+        self.store.tools_changed.connect(self.operations_panel.refresh)
+        self.operations_panel.edit_requested.connect(self.edit_operation)
+        self.operations_panel.current_changed.connect(self._operation_chosen)
+        self.operations_page.current_changed.connect(self.operations_panel.select)
         self._show_stock()
         self._show_machine_warning()
         if self.store.errors:
@@ -261,11 +276,27 @@ class MainWindow(QMainWindow):
         )
         self.redo_action.setEnabled(doc.can_redo())
         self._selection_changed()
+        self.operations_panel.refresh()  # Kontur geändert → Bahn „veraltet“
         self._update_title()
 
     def is_modified(self) -> bool:
         """Wurde die Zeichnung (oder das Hintergrundbild) seit dem Speichern geändert?"""
         return self._extra_modified or self.project.document.state != self._saved_state
+
+    def _show_toolpaths(self) -> None:
+        self.canvas.toolpaths = self.ops_model.visible_paths()
+        self.canvas.update()
+
+    def _operation_chosen(self, op_id: str) -> None:
+        """Bearbeitung in der Seitenleiste gewählt: Bahn hervorheben, Formular füllen."""
+        self.canvas.active_op = op_id
+        self.canvas.update()
+        self.operations_page.show_op(op_id)
+
+    def edit_operation(self, op_id: str) -> None:
+        """Bearbeitung im Reiter „5 Bearbeitungen“ öffnen."""
+        self.tabs.setCurrentIndex(OPS_TAB)
+        self.operations_page.show_op(op_id)
 
     def _mark_modified(self) -> None:
         self._extra_modified = True
@@ -280,10 +311,12 @@ class MainWindow(QMainWindow):
         """Rohteil geändert: Rahmen neu zeichnen, Material für die Schnittdaten vorwählen."""
         self._show_stock()
         self.tools_page.set_material(self.project.stock.material)
+        self.operations_panel.refresh()
         self._mark_modified()
 
     def _machine_changed(self) -> None:
         self._show_machine_warning()
+        self.operations_panel.refresh()
         self.tools_page.update_result()
         self._mark_modified()
 
@@ -356,6 +389,8 @@ class MainWindow(QMainWindow):
         self.canvas.background = self.vectorize_page.drawable_background()
         self.project_page.set_project(project)
         self.tools_page.set_material(project.stock.material)
+        self.ops_model.set_project(project)
+        self.operations_page.set_document(project.document)
         self._show_stock()
         self._show_machine_warning()
         self._extra_modified = False

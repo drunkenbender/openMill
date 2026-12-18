@@ -5,10 +5,10 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0 bis M6 fertig** (Gerüst, Hauptfenster,
+> (Meilensteine M0–M9). Stand: **M0 bis M7 fertig** (Gerüst, Hauptfenster,
 > Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen,
-> Bearbeiten, boolesche Operationen, Bild vektorisieren, Werkzeuge, Rohteil
-> und Maschine).
+> Bearbeiten, boolesche Operationen, Bild vektorisieren, Werkzeuge, Rohteil,
+> Maschine und Fräsbahnen).
 
 ## Einrichten
 
@@ -158,6 +158,23 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
   (Windows `%APPDATA%\OpenMill`, Linux `~/.local/share/OpenMill`) und gelten
   für alle Projekte. Beim ersten Start werden die Vorgaben aus
   `src/openmill/data` dorthin kopiert.
+
+## Fräsbahnen (Reiter „5 Bearbeitungen“)
+
+1. Konturen rechts anklicken (Umschalt für mehrere), dann **Neue Tasche**
+   oder **Neue Kontur**. Bei der Tasche sind innere Konturen Inseln.
+2. Links einstellen: Werkzeug, Endtiefe (Z negativ, Oberseite = 0),
+   Zustellung, Aufmaß, Gleich-/Gegenlauf; Kontur: Seite, Anfahren, Haftstellen;
+   Tasche: Bahnabstand in % vom Durchmesser, Eintauchen (Helix, Rampe).
+3. **Übernehmen und berechnen**. Die Bahn erscheint blau (Eilgang rot
+   gestrichelt), Hinweise (z. B. Restmaterial in Engstellen) stehen darunter.
+4. Seitenleiste „Bearbeitungen“: Gruppen je Werkzeug, Haken = im G-Code,
+   Pfeile = Reihenfolge, rechte Maustaste = Ändern/Update/Kopieren/Löschen.
+   Wird eine Kontur geändert, steht „veraltet“ dabei.
+
+Gleichlauf bei rechtsdrehender Spindel: außen im Uhrzeigersinn, innen und in
+Taschen gegen den Uhrzeigersinn. Die Bahnen werden nicht gespeichert, nur die
+Einstellungen; beim Öffnen wird neu gerechnet.
 
 ## Eingaben, die schon funktionieren
 
