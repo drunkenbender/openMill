@@ -5,10 +5,10 @@ G-Code für Haas** in einem Programm. Läuft offline auf Windows 11 und
 Linux Mint 22.3, vollständiger Quellcode in Python.
 
 > Arbeitsname. Die Umsetzung folgt der Umsetzungsspezifikation
-> (Meilensteine M0–M9). Stand: **M0 bis M7 fertig** (Gerüst, Hauptfenster,
+> (Meilensteine M0–M9). Stand: **M0 bis M8 fertig** (Gerüst, Hauptfenster,
 > Geometriekern, Projektdatei, DXF, Zeichenfläche, Zeichnen, Fangen,
 > Bearbeiten, boolesche Operationen, Bild vektorisieren, Werkzeuge, Rohteil,
-> Maschine und Fräsbahnen).
+> Maschine, Fräsbahnen, G-Code und Simulation).
 
 ## Einrichten
 
@@ -65,8 +65,8 @@ src/openmill/
   core/      Geometriekern ohne Qt: Elemente, Dokument mit Undo, Koordinaten-
              eingabe, Konturen bilden, Bogen-Annäherung
   cam/       Werkzeuge, Rohteil, Maschine, Fräsbahnen (ab M6)
-  post/      Postprozessor Haas (ab M8)
-  sim/       Simulation (ab M8)
+  post/      Postprozessor: Bahnen → G-Code (Vorlagen in post/templates/*.j2)
+  sim/       G-Code lesen, Materialabtrag (Höhenbild), Prüfungen, Laufzeit
   io/        Projektdatei (.omp) und DXF
   image/     Bild vektorisieren (ab M5)
   ui/        Oberfläche (PySide6) – nur hier wird Qt importiert
@@ -175,6 +175,58 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
 Gleichlauf bei rechtsdrehender Spindel: außen im Uhrzeigersinn, innen und in
 Taschen gegen den Uhrzeigersinn. Die Bahnen werden nicht gespeichert, nur die
 Einstellungen; beim Öffnen wird neu gerechnet.
+
+## G-Code (Reiter „7 G-Code ausgeben“)
+
+Der G-Code hat genau das Format des alphaCAM-Programms, das in der Werkstatt
+unverändert auf der Maschine läuft (Vorlage `post/templates/haas_alphacam.j2`):
+
+```
+N10 G53 G71
+N20 G40 G90
+N30 T1 D10
+N40 M03 S11000
+N50 M08
+N60 G00 Z10
+N70 G00 X100.5 Y40.25
+N80 G00 Z3
+N90 G01 Z-15 F500
+N100 G02 J-1.5 X102 Y38.75 F1000
+…
+N2480 M05 M09
+N2490 M30
+```
+
+Regeln: Satznummern in 10er-Schritten; jeder Bewegungssatz mit G-Befehl;
+nur geänderte Achsen; Eilgang erst hoch, dann seitlich (immer X und Y);
+Bögen mit I/J vor X/Y, I bzw. J = 0 entfällt, Vollkreise als zwei Halbkreise;
+F nur bei Änderung; Zahlen mit höchstens 3 Nachkommastellen ohne Nullen am
+Ende; Werkzeugwechsel `T<Nummer> D<Korrektur>` ohne M06; Ende `M05 M09`, `M30`;
+Datei mit Windows-Zeilenende (CRLF), Endung `.anc`. Die Korrekturnummer D
+steht beim Werkzeug („Korrektur (D)“, Vorgabe T1 → D10, T2 → D6 wie im
+Referenzprogramm). Getestet wird das Format mit einem Golden-File
+(`tests/fixtures/square_pocket.anc`, neu erzeugen mit
+`python tests/post/golden.py`) und – falls vorhanden – mit dem echten
+Referenzprogramm (`OPENMILL_REFERENZ=<Ordner>`): Lesen und neu Schreiben ergibt
+es Zeile für Zeile wieder.
+
+Eigene Vorlage: `haas_alphacam.j2` kopieren, anpassen und den Dateinamen in der
+Maschine unter „Postprozessor“ eintragen.
+
+## Simulation (Reiter „6 Simulation“)
+
+Simuliert wird der erzeugte G-Code selbst (oder eine geöffnete G-Code-Datei,
+z. B. ein alphaCAM-Programm). Das Rohteil ist ein Höhenbild mit 0,25-mm-Zellen;
+Farbe = Tiefe (hell = Oberseite, blau = tief, schwarz = durchgefräst).
+Start/Pause, Einzelschritt, Tempo und Positionsschieber; „Bis Ende“ zeigt das
+fertige Teil. Rechts: Laufzeit (Weg/Vorschub + Eilweg/Eilgang + 15 s je
+Werkzeugwechsel; ohne eingetragenen Eilgang mit 10 000 mm/min gerechnet) und
+Prüfungen: Verfahrweg, Tiefe größer als Schneidenlänge, senkrechtes Eintauchen
+ins Material, Eilgang durch Material, Drehzahl/Vorschub über Maschinenwert.
+Klick auf eine Meldung springt an die Stelle.
+
+Die 3D-Ansicht mit pyvista (Spezifikation M8.4) ist noch nicht eingebaut; die
+Draufsicht ist schattiert, damit Stufen und Kanten sichtbar sind.
 
 ## Eingaben, die schon funktionieren
 

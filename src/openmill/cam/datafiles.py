@@ -38,12 +38,36 @@ def ensure_user_data(user_dir: Path, defaults: Path | None = None) -> None:
     for path in sorted(src.rglob("*.json")):
         target = user_dir / path.relative_to(src)
         if target.exists():
+            _update_untouched(path, target, src)
             continue
         # Werkzeuge nur beim allerersten Start anlegen: gelöschte bleiben gelöscht
         if path.parent.name == "tools" and tools_existed:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
+
+
+LEGACY_DEFAULTS: dict[str, dict[str, Any]] = {
+    # M8: Format des alphaCAM-Programms der Werkstatt (T1 D10, T2 D6, M08)
+    "tools/T01.json": {"offset_number": 1, "coolant": "none"},
+    "tools/T02.json": {"offset_number": 2, "coolant": "none"},
+    "machines/haas.json": {"postprocessor": "haas.j2", "decimals": 4},
+}
+"""Werte früherer Vorgaben. Steht eine Benutzerdatei noch genau so da (also nie
+geändert), wird sie durch die neue Vorgabe ersetzt."""
+
+
+def _update_untouched(default: Path, target: Path, src: Path) -> None:
+    old = LEGACY_DEFAULTS.get(default.relative_to(src).as_posix())
+    if old is None:
+        return
+    try:
+        new = json.loads(default.read_text(encoding="utf-8"))
+        current = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if current == {**new, **old}:
+        shutil.copyfile(default, target)
 
 
 def check_version(data: Any, what: str) -> dict[str, Any]:

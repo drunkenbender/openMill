@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from openmill.cam.datafiles import DataFileError, default_data_dir, ensure_user_data
+from openmill.cam.datafiles import (
+    LEGACY_DEFAULTS,
+    DataFileError,
+    default_data_dir,
+    ensure_user_data,
+)
 from openmill.cam.machine import Machine, load_machine, load_machines, save_machine
 from openmill.cam.stock import Stock, stock_rect
 from openmill.cam.tools import (
@@ -140,3 +145,21 @@ def test_stock_rect(origin: str, lo: Vec2, hi: Vec2) -> None:
     stock = Stock(size=(420, 300, 35), origin=origin)
     assert stock_rect(stock) == (lo, hi)
     assert stock.bottom_z == -35
+
+
+def test_untouched_old_defaults_are_updated(tmp_path: Path) -> None:
+    """M8: Vorgaben aus M6 (T1 D1, haas.j2), nie geändert → neue Vorgaben (T1 D10)."""
+    ensure_user_data(tmp_path)
+    for rel, old in LEGACY_DEFAULTS.items():
+        data = json.loads((default_data_dir() / rel).read_text(encoding="utf-8"))
+        (tmp_path / rel).write_text(json.dumps({**data, **old}), encoding="utf-8")
+    changed = json.loads((tmp_path / "tools/T02.json").read_text(encoding="utf-8"))
+    changed["name"] = "eigener Name"
+    (tmp_path / "tools/T02.json").write_text(json.dumps(changed), encoding="utf-8")
+    ensure_user_data(tmp_path)
+    t1 = json.loads((tmp_path / "tools/T01.json").read_text(encoding="utf-8"))
+    t2 = json.loads((tmp_path / "tools/T02.json").read_text(encoding="utf-8"))
+    haas = json.loads((tmp_path / "machines/haas.json").read_text(encoding="utf-8"))
+    assert t1["offset_number"] == 10 and t1["coolant"] == "flood"
+    assert t2["offset_number"] == 2 and t2["name"] == "eigener Name"  # geändert → bleibt
+    assert haas["postprocessor"] == "haas_alphacam.j2"
