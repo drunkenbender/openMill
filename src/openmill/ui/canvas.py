@@ -22,6 +22,7 @@ from typing import Any
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
+    QImage,
     QKeyEvent,
     QMouseEvent,
     QPainter,
@@ -29,15 +30,18 @@ from PySide6.QtGui import (
     QPaintEvent,
     QPen,
     QResizeEvent,
+    QTransform,
     QWheelEvent,
 )
 from PySide6.QtWidgets import QWidget
 
 from openmill.core.document import Document
-from openmill.core.entities import Circle, Entity, bbox, segments_of
+from openmill.core.entities import Circle, Entity, Line, bbox, segments_of
 from openmill.core.selection import grips, move_grip, pick, select_in_box
 from openmill.core.snap import SnapMode, SnapResult, snap
 from openmill.core.vec import Vec2
+from openmill.image.background import pixel_to_world
+from openmill.io.project_file import BackgroundImage
 from openmill.ui import texts
 from openmill.ui.snap_bar import MODE_OF
 from openmill.ui.tools.base import Tool
@@ -67,6 +71,7 @@ COLOR_WINDOW = QColor(47, 125, 246, 40)  # Fenster links→rechts (blau)
 COLOR_CROSSING = QColor(90, 180, 90, 40)  # Fenster rechts→links (grün)
 COLOR_SNAP = QColor("#ff5cf0")
 COLOR_REL_ZERO = QColor("#ffd54f")
+COLOR_OVERLAY = QColor("#00e676")
 SNAP_PX = 10.0
 """Fangradius in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
 MARK_PX = 6.0
@@ -118,6 +123,10 @@ class Canvas(QWidget):
         self.picking_rel_zero = False
         """True: der nächste Klick setzt den relativen Nullpunkt."""
         self.rel_zero_locked = False
+        self.background: tuple[QImage, BackgroundImage] | None = None
+        """Hintergrundbild (M5.1) und seine Lage."""
+        self.overlay: list[Entity] = []
+        """Zusätzliche Vorschau-Elemente (z. B. Ergebnis der Vektorisierung)."""
         doc.changed.connect(self._on_doc_changed)
 
     # --- Dokument und Befehl ----------------------------------------------------
@@ -175,7 +184,13 @@ class Canvas(QWidget):
     # --- Ansicht -----------------------------------------------------------------
     def zoom_all(self) -> None:
         """Zoom Alles: alle sichtbaren Elemente passen ins Fenster."""
-        entities = self.doc.visible_entities()
+        entities = self.doc.visible_entities() + self.overlay
+        if self.background is not None and self.background[1].visible:
+            image, bg = self.background
+            corners = [pixel_to_world(bg, image.height(), u, v)
+                       for u in (0, image.width()) for v in (0, image.height())]
+            entities = [*entities, Line("bild", "", corners[0], corners[3])]
+            entities.append(Line("bild2", "", corners[1], corners[2]))
         if entities:
             boxes = [bbox(e) for e in entities]
             lo = Vec2(min(b[0].x for b in boxes), min(b[0].y for b in boxes))
@@ -377,9 +392,11 @@ class Canvas(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), COLOR_BG)
         self._paint_grid(p)
+        self._paint_background(p)
         self._paint_axes(p)
         self._paint_entities(p)
         self._paint_rel_zero(p)
+        self._paint_overlay(p)
         self._paint_preview(p)
         self._paint_band(p)
         self._paint_snap(p)
@@ -483,6 +500,33 @@ class Canvas(QWidget):
         p.drawRect(rect)
         p.setBrush(Qt.BrushStyle.NoBrush)
 
+
+    def _paint_background(self, p: QPainter) -> None:
+        """Hintergrundbild halbdurchsichtig an seiner Lage zeichnen."""
+        if self.background is None:
+            return
+        image, bg = self.background
+        if not bg.visible or image.isNull():
+            return
+        h = image.height()
+        o = self.view.to_screen(pixel_to_world(bg, h, 0.0, 0.0))
+        ex = self.view.to_screen(pixel_to_world(bg, h, 1.0, 0.0))
+        ey = self.view.to_screen(pixel_to_world(bg, h, 0.0, 1.0))
+        # Bildpixel (u, v) → Bildschirm: x' = m11·u + m21·v + dx, y' = m12·u + m22·v + dy
+        t = QTransform(ex[0] - o[0], ex[1] - o[1], ey[0] - o[0], ey[1] - o[1], o[0], o[1])
+        p.save()
+        p.setOpacity(0.55)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.setTransform(t)
+        p.drawImage(0, 0, image)
+        p.restore()
+
+    def _paint_overlay(self, p: QPainter) -> None:
+        if not self.overlay:
+            return
+        p.setPen(QPen(COLOR_OVERLAY, 1.6))
+        for e in self.overlay:
+            p.drawPath(self._path(e))
 
     def _paint_rel_zero(self, p: QPainter) -> None:
         # Offen folgt der Bezug dem letzten Punkt des Befehls, gesperrt bleibt er stehen.
