@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSlider,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -43,6 +44,7 @@ from openmill.sim.gcode_reader import Program, parse
 from openmill.sim.heightmap import Simulator
 from openmill.ui import texts
 from openmill.ui.sim_view import SimView
+from openmill.ui.view3d import HeightmapView3D
 
 TICK_MS = 40
 
@@ -78,6 +80,12 @@ class SimulationPage(QWidget):
         self._seeking = False
 
         self.view = SimView()
+        self.view3d = HeightmapView3D()
+        self.views = QTabWidget()
+        self.views.setObjectName("sim_views")
+        self.views.addTab(self.view, texts.SIM_VIEW_TOP)
+        self.views.addTab(self.view3d, texts.SIM_VIEW_3D)
+        self.views.currentChanged.connect(lambda _i: self._redraw())
         self.source_label = QLabel(texts.SIM_SOURCE_PROJECT)
         self.source_label.setObjectName("sim_source")
         self.project_button = QPushButton(texts.SIM_USE_PROJECT)
@@ -126,7 +134,7 @@ class SimulationPage(QWidget):
 
         left = QVBoxLayout()
         left.addLayout(top)
-        left.addWidget(self.view, 1)
+        left.addWidget(self.views, 1)
         left.addLayout(controls)
         left.addWidget(self.position)
         row = QHBoxLayout()
@@ -216,6 +224,7 @@ class SimulationPage(QWidget):
         self.view.mark = None
         self.view._fitted = False
         self.view.set_heightmap(self.sim.hm)
+        self.view3d.set_heightmap(self.sim.hm)
         self._seeking = True
         self.position.setRange(0, len(self.program.moves))
         self.position.setValue(len(self.program.moves))
@@ -288,9 +297,15 @@ class SimulationPage(QWidget):
             self.position.setValue(idx)
             self._seeking = False
 
+    def show_3d(self) -> None:
+        """3D-Ansicht zeigen (Rohteil mit allen Taschen)."""
+        self.views.setCurrentWidget(self.view3d)
+
     def _redraw(self) -> None:
         if self.sim is not None:
             self.view.set_heightmap(self.sim.hm)
+            if self.views.currentWidget() is self.view3d:
+                self.view3d.set_heightmap(self.sim.hm)
         self._show_position()
 
     def rewind(self) -> None:

@@ -1,4 +1,4 @@
-"""Rückmeldung zu 0.9.0: verschiebbare Werkzeugleisten mit Symbolen (wie alphaCAM)."""
+"""0.9.2: Menüband mit Reitern wie in alphaCAM (aus Eriks Video), alle Befehle mit Symbol."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -10,8 +10,9 @@ from pytestqt.qtbot import QtBot
 
 from openmill.core.construct import rectangle
 from openmill.core.vec import Vec2
+from openmill.ui import texts
 from openmill.ui.icons import ICONS, icon
-from openmill.ui.main_window import DRAW_TAB, OPS_TAB, MainWindow
+from openmill.ui.main_window import DRAW_TAB, GCODE_TAB, PROJECT_TAB, TOOLS_TAB, MainWindow
 from openmill.ui.snap_bar import ORDER
 from openmill.ui.tools.catalog import TOOLS
 
@@ -41,16 +42,35 @@ def test_icon_files_exist() -> None:
         assert not icon(key).isNull(), key
 
 
-def test_toolbars_are_movable_and_named(window: MainWindow) -> None:
+def test_ribbon_tabs_and_named_groups(window: MainWindow) -> None:
+    r = window.ribbon
+    assert [r.tabText(i) for i in range(r.count())] == [
+        texts.RIBBON_PROJECT, texts.RIBBON_IMAGE, texts.RIBBON_DRAW, texts.RIBBON_MODIFY,
+        texts.RIBBON_MILL, texts.RIBBON_VIEW, texts.RIBBON_SIM, texts.RIBBON_GCODE]
     names = [bar.objectName() for bar in window.toolbars]
     assert len(names) == len(set(names)) and all(names)
-    assert all(bar.isMovable() and bar.isFloatable() for bar in window.toolbars)
     assert window.toolBarArea(window.draw_page.snap_bar) == Qt.ToolBarArea.BottomToolBarArea
     assert len(window.findChildren(QToolBar)) >= 10
+    assert window.tabs.tabBar().isHidden()
+
+
+def test_ribbon_switches_page(window: MainWindow) -> None:
+    r = window.ribbon
+    r.setCurrentIndex(r.index_of("project"))
+    assert window.tabs.currentIndex() == PROJECT_TAB
+    r.setCurrentIndex(r.index_of("mill"))
+    assert window.tabs.currentIndex() == DRAW_TAB
+    assert window.side_tabs.currentWidget() is window.templates_panel
+    window.nc_actions["tools"].trigger()
+    assert window.tabs.currentIndex() == TOOLS_TAB
+    window.nc_actions["tools"].trigger()
+    assert window.tabs.currentIndex() == DRAW_TAB
+    window.tabs.setCurrentIndex(GCODE_TAB)  # z. B. aus einem Programmteil
+    assert r.currentIndex() == r.index_of("gcode")
 
 
 def test_toolbar_button_starts_tool_and_switches_to_drawing(window: MainWindow) -> None:
-    window.tabs.setCurrentIndex(OPS_TAB)
+    window.tabs.setCurrentIndex(PROJECT_TAB)
     window.draw_page.tool_actions["circle_cr"].trigger()
     assert window.tabs.currentIndex() == DRAW_TAB
     assert window.draw_page.current_spec is not None
@@ -92,6 +112,15 @@ def test_pocket_button_uses_drawing_selection(window: MainWindow) -> None:
     window.project.document.add(sq)
     window.canvas.set_selection({sq.id})
     window.nc_actions["pocket"].trigger()
-    assert window.tabs.currentIndex() == OPS_TAB
+    assert window.operation_dialog.isVisible()
+    window.operation_dialog.close()
     assert len(window.project.operations) == 1
     assert window.project.operations[0].type == "pocket"
+
+
+def test_background_color_is_saved(window: MainWindow) -> None:
+    window.set_background_color("#1f3d1f")
+    assert window.canvas.bg_color.name() == "#1f3d1f"
+    assert window._settings.value("view/background") == "#1f3d1f"
+    window.set_background_color("#ffffff")  # hell: Linien werden dunkel
+    assert window.canvas._entity.lightness() < 100

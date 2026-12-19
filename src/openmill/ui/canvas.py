@@ -133,6 +133,10 @@ class Canvas(QWidget):
         self.rel_zero_locked = False
         self.background: tuple[QImage, BackgroundImage] | None = None
         """Hintergrundbild (M5.1) und seine Lage."""
+        self.bg_color = QColor(COLOR_BG)
+        self._grid = QColor(COLOR_GRID)
+        self._grid_major = QColor(COLOR_GRID_MAJOR)
+        self._entity = QColor(COLOR_ENTITY)
         self.overlay: list[Entity] = []
         """Zusätzliche Vorschau-Elemente (z. B. Ergebnis der Vektorisierung)."""
         self.stock_rect: tuple[Vec2, Vec2] | None = None
@@ -144,6 +148,18 @@ class Canvas(QWidget):
         doc.changed.connect(self._on_doc_changed)
 
     # --- Dokument und Befehl ----------------------------------------------------
+    def set_bg_color(self, name: str) -> None:
+        """Hintergrundfarbe (wie in alphaCAM frei wählbar); Raster und Linien passen sich an."""
+        color = QColor(name)
+        if not color.isValid():
+            return
+        self.bg_color = color
+        light = color.lightness() > 150
+        self._grid = color.darker(112) if light else color.lighter(130)
+        self._grid_major = color.darker(125) if light else color.lighter(165)
+        self._entity = QColor("#1b1b1b") if light else QColor(COLOR_ENTITY)
+        self.update()
+
     def set_document(self, doc: Document) -> None:
         """Anderes Dokument anzeigen (nach Öffnen oder Neu)."""
         self.doc.changed.disconnect(self._on_doc_changed)
@@ -406,7 +422,7 @@ class Canvas(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # Qt-Methodenname
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), COLOR_BG)
+        p.fillRect(self.rect(), self.bg_color)
         self._paint_grid(p)
         self._paint_background(p)
         self._paint_stock(p)
@@ -430,7 +446,7 @@ class Canvas(QWidget):
             while i * step <= a1:
                 v = i * step
                 is_major = abs(v / major - round(v / major)) < 1e-6
-                p.setPen(QPen(COLOR_GRID_MAJOR if is_major else COLOR_GRID, 1))
+                p.setPen(QPen(self._grid_major if is_major else self._grid, 1))
                 if vertical:
                     sx, _ = self.view.to_screen(Vec2(v, 0.0))
                     p.drawLine(QPointF(sx, 0.0), QPointF(sx, self.view.height))
@@ -476,7 +492,7 @@ class Canvas(QWidget):
 
     def _paint_entities(self, p: QPainter) -> None:
         construction = {layer.id for layer in self.doc.layers if layer.construction}
-        normal_pen = QPen(COLOR_ENTITY, 1.4)
+        normal_pen = QPen(self._entity, 1.4)
         cons_pen = QPen(COLOR_CONSTRUCTION, 1.2, Qt.PenStyle.DashLine)
         sel_pen = QPen(COLOR_SELECTED, 2.2)
         hidden = self._grip[0] if self._grip and self._grip_preview else None

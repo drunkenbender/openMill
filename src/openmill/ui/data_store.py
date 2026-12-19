@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QStandardPaths, Signal
 from openmill import APP_NAME
 from openmill.cam.datafiles import DataFileError, ensure_user_data
 from openmill.cam.machine import Machine, load_machines, save_machine
+from openmill.cam.templates import Template, load_templates, save_templates
 from openmill.cam.tools import (
     Material,
     Tool,
@@ -37,6 +38,7 @@ class DataStore(QObject):
     tools_changed = Signal()
     materials_changed = Signal()
     machines_changed = Signal()
+    templates_changed = Signal()
 
     def __init__(self, user_dir: Path | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -44,6 +46,7 @@ class DataStore(QObject):
         self.tools: dict[str, Tool] = {}
         self.materials: list[Material] = []
         self.machines: dict[str, Machine] = {}
+        self.templates: list[Template] = []
         self.errors: list[str] = []
         """Meldungen zu Dateien, die nicht gelesen werden konnten."""
         self.reload()
@@ -59,6 +62,10 @@ class DataStore(QObject):
     @property
     def materials_path(self) -> Path:
         return self.dir / "materials.json"
+
+    @property
+    def templates_path(self) -> Path:
+        return self.dir / "templates.json"
 
     def reload(self) -> None:
         """Alles neu aus dem Benutzerordner lesen (fehlende Vorgaben werden angelegt)."""
@@ -78,6 +85,11 @@ class DataStore(QObject):
         self.errors += errors
         if not self.machines:
             self.machines = {"haas": Machine()}
+        try:
+            self.templates = load_templates(self.templates_path)
+        except (OSError, DataFileError) as exc:
+            self.errors.append(str(exc))
+            self.templates = []
 
     # --- Werkzeuge -------------------------------------------------------------
     def put_tool(self, tool: Tool, old_id: str | None = None) -> None:
@@ -125,3 +137,19 @@ class DataStore(QObject):
         save_machine(self.machines_dir, machine)
         self.machines[machine.id] = machine
         self.machines_changed.emit()
+
+    # --- Fräs-Vorlagen ---------------------------------------------------------
+    def set_templates(self, templates: list[Template]) -> None:
+        """Vorlagen ersetzen und speichern."""
+        save_templates(self.templates_path, templates)
+        self.templates = list(templates)
+        self.templates_changed.emit()
+
+    def put_template(self, template: Template) -> None:
+        """Vorlage speichern (gleicher Name wird ersetzt)."""
+        rest = [t for t in self.templates if t.name != template.name]
+        self.set_templates([*rest, template])
+
+    def remove_template(self, name: str) -> None:
+        """Vorlage löschen."""
+        self.set_templates([t for t in self.templates if t.name != name])

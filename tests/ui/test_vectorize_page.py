@@ -37,7 +37,7 @@ def photo(tmp_path: Path) -> Path:
 
 def test_tab_is_vectorize_page(window: MainWindow) -> None:
     assert window.tabs.widget(VECTORIZE_TAB) is window.vectorize_page
-    assert window.tabs.tabText(VECTORIZE_TAB) == texts.TABS[VECTORIZE_TAB]
+    assert window.tabs.tabText(VECTORIZE_TAB) == texts.PAGE_IMAGE
 
 
 def test_load_preview_and_apply(window: MainWindow, photo: Path) -> None:

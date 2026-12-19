@@ -17,6 +17,7 @@ from openmill.cam.compute import compute_operation, signature
 from openmill.cam.machine import Machine
 from openmill.cam.operations import Operation
 from openmill.cam.order import order_operations
+from openmill.cam.templates import Template, apply_template
 from openmill.cam.toolpath import Toolpath
 from openmill.cam.tools import CuttingData, Material, Tool, compute_cutting
 from openmill.core.units import new_id
@@ -107,6 +108,20 @@ class OperationsModel(QObject):
             if tool in self.store.tools else abs(depth),
         )
         return self.add(op)
+
+    def from_template(self, template: Template,
+                      geometry: list[str]) -> tuple[list[Operation], list[float]]:
+        """Bearbeitungen aus einer Fräs-Vorlage anlegen und berechnen.
+
+        Gibt die neuen Bearbeitungen und die Durchmesser ohne passendes Werkzeug zurück.
+        """
+        ops, missing = apply_template(template, geometry, self.store.tools.values(), new_id)
+        for op in ops:
+            self.ops.append(op)
+            self.compute(op.id)
+        if ops:
+            self.modified.emit()
+        return ops, missing
 
     def update(self, op: Operation) -> None:
         """Geänderte Bearbeitung übernehmen und neu berechnen."""

@@ -90,6 +90,13 @@ ICONS: dict[str, str] = {
     "compute_all": "openmill/compute_all",
     "simulation": "openmill/simulation",
     "gcode": "openmill/gcode",
+    # Menüband, Seitenleiste, Ansicht
+    "layers": "openmill/layers",
+    "templates": "openmill/templates",
+    "operations": "openmill/operations",
+    "background": "openmill/background",
+    "view3d": "openmill/view3d",
+    "image_load": "openmill/image_load",
 }
 
 # Kurze Beschriftung unter dem Symbol (der volle Name steht im Tooltip).

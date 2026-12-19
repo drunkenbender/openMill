@@ -12,7 +12,7 @@ from pytestqt.qtbot import QtBot
 from openmill.cam.tools import Tool
 from openmill.core.vec import Vec2
 from openmill.ui import texts
-from openmill.ui.main_window import PROJECT_TAB, TOOLS_TAB, MainWindow
+from openmill.ui.main_window import PROJECT_TAB, TOOLS_TAB, MainWindow, page_widget
 from openmill.ui.tool_preview import tool_outline
 
 
@@ -29,7 +29,7 @@ def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
 
 def test_pages_are_in_their_tabs(window: MainWindow) -> None:
     assert window.tabs.widget(PROJECT_TAB) is window.project_page
-    assert window.tabs.widget(TOOLS_TAB) is window.tools_page
+    assert page_widget(window.tabs, TOOLS_TAB) is window.tools_page
 
 
 def test_library_seeded_and_listed(window: MainWindow, tmp_path: Path) -> None:

@@ -1,0 +1,1094 @@
+{
+  "format_version": 1,
+  "templates": [
+    {
+      "name": "Tasche D10 + D06 T03",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T03",
+          "type": "pocket",
+          "depth": -3,
+          "stepdown": 3,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T03",
+          "type": "profile",
+          "side": "inside",
+          "depth": -3,
+          "stepdown": 3,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T05",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T05",
+          "type": "pocket",
+          "depth": -5,
+          "stepdown": 5,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T05",
+          "type": "profile",
+          "side": "inside",
+          "depth": -5,
+          "stepdown": 5,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T07",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T07",
+          "type": "pocket",
+          "depth": -7,
+          "stepdown": 7,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T07",
+          "type": "profile",
+          "side": "inside",
+          "depth": -7,
+          "stepdown": 7,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T10",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T10",
+          "type": "pocket",
+          "depth": -10,
+          "stepdown": 10,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T10",
+          "type": "profile",
+          "side": "inside",
+          "depth": -10,
+          "stepdown": 10,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T12",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T12",
+          "type": "pocket",
+          "depth": -12,
+          "stepdown": 12,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T12",
+          "type": "profile",
+          "side": "inside",
+          "depth": -12,
+          "stepdown": 12,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T15",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T15",
+          "type": "pocket",
+          "depth": -15,
+          "stepdown": 15,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T15",
+          "type": "profile",
+          "side": "inside",
+          "depth": -15,
+          "stepdown": 15,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T20",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T20",
+          "type": "pocket",
+          "depth": -20,
+          "stepdown": 20,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T20",
+          "type": "profile",
+          "side": "inside",
+          "depth": -20,
+          "stepdown": 20,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T25",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T25",
+          "type": "pocket",
+          "depth": -25,
+          "stepdown": 25,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T25",
+          "type": "profile",
+          "side": "inside",
+          "depth": -25,
+          "stepdown": 25,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Tasche D10 + D06 T30",
+      "group": "Taschen komplett",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T30",
+          "type": "pocket",
+          "depth": -30,
+          "stepdown": 30,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        },
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T30",
+          "type": "profile",
+          "side": "inside",
+          "depth": -30,
+          "stepdown": 30,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T03 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T03",
+          "type": "pocket",
+          "depth": -3,
+          "stepdown": 3,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T05 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T05",
+          "type": "pocket",
+          "depth": -5,
+          "stepdown": 5,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T07 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T07",
+          "type": "pocket",
+          "depth": -7,
+          "stepdown": 7,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T10 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T10",
+          "type": "pocket",
+          "depth": -10,
+          "stepdown": 10,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T12 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T12",
+          "type": "pocket",
+          "depth": -12,
+          "stepdown": 12,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T15 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T15",
+          "type": "pocket",
+          "depth": -15,
+          "stepdown": 15,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T20 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T20",
+          "type": "pocket",
+          "depth": -20,
+          "stepdown": 20,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T25 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T25",
+          "type": "pocket",
+          "depth": -25,
+          "stepdown": 25,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schruppen D10 T30 AM0.5",
+      "group": "Schruppen",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Tasche schruppen T30",
+          "type": "pocket",
+          "depth": -30,
+          "stepdown": 30,
+          "stepover_pct": 40,
+          "stock_to_leave": 0.5,
+          "direction": "climb",
+          "entry": {
+            "type": "helix",
+            "radius": 3,
+            "angle": 3
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T03",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T03",
+          "type": "profile",
+          "side": "inside",
+          "depth": -3,
+          "stepdown": 3,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T05",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T05",
+          "type": "profile",
+          "side": "inside",
+          "depth": -5,
+          "stepdown": 5,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T07",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T07",
+          "type": "profile",
+          "side": "inside",
+          "depth": -7,
+          "stepdown": 7,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T10",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T10",
+          "type": "profile",
+          "side": "inside",
+          "depth": -10,
+          "stepdown": 10,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T12",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T12",
+          "type": "profile",
+          "side": "inside",
+          "depth": -12,
+          "stepdown": 12,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T15",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T15",
+          "type": "profile",
+          "side": "inside",
+          "depth": -15,
+          "stepdown": 15,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T20",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T20",
+          "type": "profile",
+          "side": "inside",
+          "depth": -20,
+          "stepdown": 20,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T25",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T25",
+          "type": "profile",
+          "side": "inside",
+          "depth": -25,
+          "stepdown": 25,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D06 T30",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 6.0,
+          "name": "Wände schlichten D06 T30",
+          "type": "profile",
+          "side": "inside",
+          "depth": -30,
+          "stepdown": 30,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T03",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T03",
+          "type": "profile",
+          "side": "inside",
+          "depth": -3,
+          "stepdown": 3,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T05",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T05",
+          "type": "profile",
+          "side": "inside",
+          "depth": -5,
+          "stepdown": 5,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T07",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T07",
+          "type": "profile",
+          "side": "inside",
+          "depth": -7,
+          "stepdown": 7,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T10",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T10",
+          "type": "profile",
+          "side": "inside",
+          "depth": -10,
+          "stepdown": 10,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T12",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T12",
+          "type": "profile",
+          "side": "inside",
+          "depth": -12,
+          "stepdown": 12,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T15",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T15",
+          "type": "profile",
+          "side": "inside",
+          "depth": -15,
+          "stepdown": 15,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T20",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T20",
+          "type": "profile",
+          "side": "inside",
+          "depth": -20,
+          "stepdown": 20,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T25",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T25",
+          "type": "profile",
+          "side": "inside",
+          "depth": -25,
+          "stepdown": 25,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    },
+    {
+      "name": "Schlichten D10 T30",
+      "group": "Schlichten",
+      "steps": [
+        {
+          "tool_diameter": 10.0,
+          "name": "Wände schlichten D10 T30",
+          "type": "profile",
+          "side": "inside",
+          "depth": -30,
+          "stepdown": 30,
+          "stock_to_leave": 0.0,
+          "direction": "climb",
+          "lead_in": {
+            "type": "arc",
+            "radius": 2
+          },
+          "tabs": {
+            "count": 0,
+            "width": 6,
+            "height": 2
+          },
+          "clearance": 3,
+          "safe_z": 10
+        }
+      ]
+    }
+  ]
+}
