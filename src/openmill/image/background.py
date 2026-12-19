@@ -27,6 +27,13 @@ def pixel_to_world(bg: BackgroundImage, height_px: int, u: float, v: float) -> V
     return local.rotated(bg.rotation, origin)
 
 
+def world_to_pixel(bg: BackgroundImage, height_px: int, world: Vec2) -> tuple[float, float]:
+    """Weltpunkt in mm → Bildpunkt (Spalte u, Zeile v; Zeile 0 oben). Umkehrung von oben."""
+    origin = Vec2(*bg.offset)
+    local = world.rotated(-bg.rotation, origin)
+    return ((local.x - origin.x) / bg.scale, height_px - (local.y - origin.y) / bg.scale)
+
+
 def place(entities: list[Entity], bg: BackgroundImage) -> list[Entity]:
     """Ergebnis der Vektorisierung (Ursprung linke untere Bildecke) an die Bildlage setzen."""
     origin = Vec2(*bg.offset)

@@ -11,16 +11,6 @@ WINDOW_TITLE = "OpenMill – CAD/CAM Lehrwerkstatt"
 UNTITLED = "Unbenannt"
 
 # Reiter = Arbeitsschritte, in dieser Reihenfolge (wie im UI-Entwurf)
-TABS: tuple[str, ...] = (
-    "1 Projekt && Rohteil",  # && wird in Qt als einzelnes & angezeigt
-    "2 Bild vektorisieren",
-    "3 Zeichnen",
-    "4 Werkzeuge",
-    "5 Bearbeitungen",
-    "6 Simulation",
-    "7 G-Code ausgeben",
-)
-TAB_PLACEHOLDER = "Dieser Arbeitsschritt folgt in einem späteren Meilenstein."
 
 # Seitenleisten
 DOCK_OPERATIONS = "Bearbeitungen"
@@ -352,7 +342,7 @@ VEC_INVERT = "Invertieren (helles Teil auf dunklem Grund)"
 VEC_MIN_AREA = "Mindestfläche"
 VEC_SMOOTH = "Glättung"
 VEC_SIMPLIFY = "Genauigkeit"
-VEC_MASK = "Schwarz-Weiß-Bild zeigen"
+
 VEC_RESULT = "{count} Kontur(en) gefunden."
 VEC_APPLY = "Konturen übernehmen"
 VEC_APPLY_TIP = "Die grünen Konturen kommen auf eine neue Ebene in die Zeichnung"
@@ -576,7 +566,7 @@ SIM_CHECKS = "Prüfungen"
 SIM_CHECKS_NONE = "Keine Auffälligkeiten gefunden."
 SIM_CHECKS_HINT = "Klick auf eine Meldung zeigt die Stelle."
 SIM_EMPTY = (
-    "Noch kein Programm. Lege im Reiter „5 Bearbeitungen“ Bearbeitungen an "
+    "Noch kein Programm. Lege im Reiter „Fräsen“ Bearbeitungen an "
     "oder öffne eine G-Code-Datei."
 )
 SIM_UNKNOWN_TOOLS = (
@@ -713,3 +703,29 @@ OPD_PIC_STEPDOWN = "Zustellung"
 OPD_PIC_DEPTH = "Endtiefe"
 SIM_VIEW_TOP = "Draufsicht"
 SIM_VIEW_3D = "3D-Ansicht"
+
+# --- Bild vektorisieren: Farbe, Licht, Rauschen (wie in Aspire) ---------------------------
+VEC_MODE = "Material erkennen nach"
+VEC_MODE_NAMES = {"brightness": "Helligkeit (Schwellwert)", "color": "Farbe (ins Bild klicken)"}
+VEC_EVEN_LIGHT = "Ungleichmäßiges Licht ausgleichen"
+VEC_EVEN_LIGHT_TIP = "Hilft, wenn das Foto zum Rand hin dunkler wird (z. B. Leuchttisch)"
+VEC_PICK = "Farbe im Bild anklicken …"
+VEC_PICK_TIP = (
+    "Danach ins Bild auf das Werkzeug klicken. Jeder Klick fügt eine Farbe hinzu, "
+    "Esc beendet."
+)
+VEC_TOOL_PICK = "Farbe anklicken"
+P_PICK_COLOR = "Auf das Werkzeug im Bild klicken (mehrmals für mehrere Farben, Esc: fertig)"
+VEC_PICK_OUTSIDE = "Der Punkt liegt außerhalb des Bildes."
+VEC_PICK_FIRST = "Noch keine Farbe gewählt: „Farbe im Bild anklicken“ und aufs Werkzeug klicken."
+VEC_COLOR_ITEM = "RGB {r}, {g}, {b}"
+VEC_COLOR_REMOVE = "Farbe entfernen"
+VEC_COLOR_CLEAR = "Alle entfernen"
+VEC_COLOR_TOL = "Farbtoleranz"
+VEC_COLOR_TOL_TIP = "Weiter rechts: auch ähnlichere Farben gehören dazu"
+VEC_NOISE = "Rauschfilter"
+VEC_NOISE_TIP = "Krümel und kleine Löcher bis zu dieser Größe (in Bildpunkten) entfernen"
+VEC_DROP_BORDER = "Flächen am Bildrand weglassen"
+VEC_DROP_BORDER_TIP = "Tischkante, Schatten und alles, was den Bildrand berührt, fällt weg"
+VEC_PREVIEW = "Vorschau"
+VEC_PREVIEW_NAMES = {"tint": "Material rot einfärben", "photo": "Foto", "mask": "Schwarz-Weiß"}

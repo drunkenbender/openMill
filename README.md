@@ -98,17 +98,20 @@ Regeln: alle Maße in mm, Winkel in Grad, Y nach oben. Alle Texte der
 Oberfläche stehen in `src/openmill/ui/texts.py`. Jede Änderung an der
 Zeichnung ist rückgängig machbar.
 
-## Zeichnen (Reiter „3 Zeichnen“)
+## Aufbau des Fensters (ab 0.9.2, wie alphaCAM)
 
-Alle Befehle liegen als Symbole in **Werkzeugleisten** (aufgebaut wie in
-alphaCAM): oben Datei, Zeichnen (Linie, Kreis, Bogen, Rechteck, Formen),
-Ändern, Trimmen, Kontur und NC (Werkzeuge, Tasche, Konturfräsen, Berechnen,
-Simulation, G-Code); unten die Fang-Leiste. Jede Leiste lässt sich am Griff
-links verschieben oder an einen anderen Fensterrand ziehen. Unter
-**Ansicht > Werkzeugleisten** lassen sich Leisten ein- und ausblenden,
-„Beschriftung unter den Symbolen“ schaltet die Texte ab, „Werkzeugleisten
-zurücksetzen“ stellt die Grundanordnung wieder her. Die Anordnung wird
-gespeichert.
+Oben ein **Menüband** mit Reitern: **Projekt**, **Bild**, **Zeichnen**,
+**Ändern**, **Fräsen**, **Ansicht**, **Simulation**, **G-Code**. Jeder Reiter
+zeigt nur seine Knöpfe; Zeichnen, Ändern, Fräsen und Ansicht arbeiten auf
+derselben Zeichnung. Links neben den Reitern stehen immer Neu, Öffnen,
+Speichern, Rückgängig und Wiederholen. Unten die Fang-Leiste.
+
+Die **linke Leiste** schaltet unten um zwischen **Ebenen**, **Vorlagen** und
+**Bearbeitungen** (wie Layer, Styles und Bearbeitungen in alphaCAM). Unter
+**Ansicht** lassen sich die **Hintergrundfarbe** der Zeichnung wählen und die
+**3D-Ansicht** öffnen (Rohteil mit allen Taschen, drehbar).
+
+## Zeichnen (Reiter „Zeichnen“ und „Ändern“)
 
 | Leiste | Befehle |
 |---|---|
@@ -169,16 +172,20 @@ Hinweis zur Technik: Die Zeichenfläche ist ein eigenes `QWidget` statt der in
 der Spezifikation genannten `QGraphicsView`. So gibt es nur eine Kopie der
 Geometrie (im Kern), die direkt gemalt wird.
 
-## Bild vektorisieren (Reiter „2 Bild vektorisieren“)
+## Bild vektorisieren (Reiter „Bild“)
 
 1. **Bild laden …** (PNG, JPG, BMP, TIFF). Die linke obere Bildecke liegt im
    Nullpunkt, wie die linke obere Ecke des Rohteils.
 2. **Maßstab** in mm pro Pixel eintragen oder **Maßstab über 2 Punkte …**:
    zwei Punkte im Bild anklicken (z. B. die Enden eines Lineals) und den echten
    Abstand eintippen. Drehung und Lage lassen sich ebenfalls einstellen.
-3. **Schwellwert**, Mindestfläche (gegen Staub), Glättung und Genauigkeit
-   einstellen. Die gefundenen Konturen erscheinen sofort grün über dem Bild;
-   „Schwarz-Weiß-Bild zeigen“ zeigt, was als Material erkannt wird.
+3. Material erkennen nach **Helligkeit** (Schwellwert, auf Wunsch
+   „Ungleichmäßiges Licht ausgleichen“ für Leuchttisch-Fotos) oder nach
+   **Farbe**: „Farbe im Bild anklicken …“, dann aufs Werkzeug klicken (mehrmals
+   für mehrere Farben), Farbtoleranz einstellen. Dazu Rauschfilter,
+   „Flächen am Bildrand weglassen“, Mindestfläche, Glättung und Genauigkeit.
+   Die Vorschau färbt das erkannte Material **rot** ein (wie Aspire), die
+   gefundenen Konturen erscheinen grün.
 4. **Konturen übernehmen** legt sie auf eine neue Ebene „Vektorisiert 1“
    (rückgängig machbar). Das Bild bleibt beim Zeichnen im Hintergrund sichtbar.
 
@@ -188,11 +195,11 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
 
 ## Werkzeuge, Rohteil und Maschine
 
-* **Reiter „1 Projekt & Rohteil“**: Rohteil (Länge, Breite, Dicke, Nullpunkt,
+* **Reiter „Projekt“**: Rohteil (Länge, Breite, Dicke, Nullpunkt,
   Material) und Maschine. Z 0 ist die Oberseite. Das Rohteil erscheint beim
   Zeichnen als gestrichelter Rahmen. Fehlen Maschinenwerte (0), steht unten
   eine gelbe Warnung.
-* **Reiter „4 Werkzeuge“**: Werkzeugbibliothek mit allen Feldern, Bild des
+* **Fräsen → Werkzeuge**: Werkzeugbibliothek mit allen Feldern, Bild des
   Werkzeugs und berechneten Schnittdaten (n = vc·1000/(π·d), F = fz·z·n,
   Eintauchen = F × Faktor des Materials). Die Drehzahl wird auf die
   Höchstdrehzahl der Maschine begrenzt.
@@ -201,15 +208,29 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
   für alle Projekte. Beim ersten Start werden die Vorgaben aus
   `src/openmill/data` dorthin kopiert.
 
-## Fräsbahnen (Reiter „5 Bearbeitungen“)
+## Fräsbahnen (Reiter „Fräsen“)
 
-1. Konturen rechts anklicken (Umschalt für mehrere), dann **Neue Tasche**
-   oder **Neue Kontur**. Bei der Tasche sind innere Konturen Inseln.
-2. Links einstellen: Werkzeug, Endtiefe (Z negativ, Oberseite = 0),
-   Zustellung, Aufmaß, Gleich-/Gegenlauf; Kontur: Seite, Anfahren, Haftstellen;
-   Tasche: Bahnabstand in % vom Durchmesser, Eintauchen (Helix, Rampe).
-3. **Übernehmen und berechnen**. Die Bahn erscheint blau (Eilgang rot
-   gestrichelt), Hinweise (z. B. Restmaterial in Engstellen) stehen darunter.
+**Schnell mit Vorlagen** (wie die Styles / „Wkz-Matten“ in alphaCAM): Konturen
+anklicken, links unter **Vorlagen** z. B. „Tasche D10 + D06 T20“ doppelklicken.
+Die Bearbeitungen werden angelegt und gleich berechnet. Der Name sagt, was
+drin ist: D = Werkzeugdurchmesser, T = Tiefe, AM = Aufmaß. Das Werkzeug wird
+über den Durchmesser aus der Werkzeugbibliothek genommen. „Als Vorlage
+speichern …“ merkt sich die gewählte Bearbeitung (mit allen Bearbeitungen
+derselben Konturen) als eigene Vorlage. Die Vorlagen stehen in
+`templates.json` im Benutzerordner.
+
+**Von Hand:**
+
+1. Konturen anklicken (Umschalt für mehrere), dann **Tasche** oder
+   **Konturfräsen**. Bei der Tasche sind innere Konturen Inseln.
+2. Es öffnet sich das Fenster der Bearbeitung mit den Reitern
+   **Allgemein** (Werkzeug, Konturen, Gleich-/Gegenlauf, Seite),
+   **Ebenen und Schnitte** (Freifahrebene, Sicherheitsebene, Endtiefe,
+   Zustellung), **Bearbeitungsdaten** (Aufmaß, Bahnabstand, Eintauchen bzw.
+   Anfahren und Haftstellen) und **Werkzeug** (Schnittdaten). Ein Bild daneben
+   zeigt, was das Feld mit dem Cursor bedeutet.
+3. **OK** berechnet. Die Bahn erscheint blau (Eilgang rot gestrichelt),
+   Hinweise (z. B. Restmaterial in Engstellen) stehen unten im Fenster.
 4. Seitenleiste „Bearbeitungen“: Gruppen je Werkzeug, Haken = im G-Code,
    Pfeile = Reihenfolge, rechte Maustaste = Ändern/Update/Kopieren/Löschen.
    Wird eine Kontur geändert, steht „veraltet“ dabei.
@@ -218,7 +239,7 @@ Gleichlauf bei rechtsdrehender Spindel: außen im Uhrzeigersinn, innen und in
 Taschen gegen den Uhrzeigersinn. Die Bahnen werden nicht gespeichert, nur die
 Einstellungen; beim Öffnen wird neu gerechnet.
 
-## G-Code (Reiter „7 G-Code ausgeben“)
+## G-Code (Reiter „G-Code“)
 
 Der G-Code hat genau das Format des alphaCAM-Programms, das in der Werkstatt
 unverändert auf der Maschine läuft (Vorlage `post/templates/haas_alphacam.j2`):
@@ -255,7 +276,7 @@ es Zeile für Zeile wieder.
 Eigene Vorlage: `haas_alphacam.j2` kopieren, anpassen und den Dateinamen in der
 Maschine unter „Postprozessor“ eintragen.
 
-## Simulation (Reiter „6 Simulation“)
+## Simulation (Reiter „Simulation“)
 
 Simuliert wird der erzeugte G-Code selbst (oder eine geöffnete G-Code-Datei,
 z. B. ein alphaCAM-Programm). Das Rohteil ist ein Höhenbild mit 0,25-mm-Zellen;

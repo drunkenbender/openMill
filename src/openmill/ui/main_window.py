@@ -1,4 +1,9 @@
-"""Hauptfenster: Reiter 1–7, Seitenleisten, Menüs, Statuszeile.
+"""Hauptfenster: Menüband, Seiten, linke Leiste, Menüs, Statuszeile.
+
+Ab 0.9.2 wie in alphaCAM (nach Eriks Video): oben ein Menüband mit Reitern
+(Projekt, Bild, Zeichnen, Ändern, Fräsen, Ansicht, Simulation, G-Code), in der
+Mitte die passende Seite, links eine Leiste mit Ebenen, Vorlagen und
+Bearbeitungen.
 
 Fenstergröße, -position und die Lage der Seitenleisten werden beim Beenden in
 den Einstellungen gespeichert (Windows: Registry, Linux: ~/.config/OpenMill)
@@ -87,17 +92,6 @@ RIBBON_PAGES = {
     "mill": DRAW_TAB, "view": DRAW_TAB, "sim": SIM_TAB, "gcode": GCODE_TAB,
 }
 """Welche Seite zu welchem Reiter des Menübands gehört."""
-
-
-def _placeholder_page() -> QWidget:
-    """Leere Seite mit Hinweis, solange der Arbeitsschritt noch fehlt."""
-    page = QWidget()
-    layout = QVBoxLayout(page)
-    label = QLabel(texts.TAB_PLACEHOLDER)
-    label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    label.setStyleSheet("color: #6b7280;")
-    layout.addWidget(label)
-    return page
 
 
 def _scrollable(page: QWidget) -> QScrollArea:
