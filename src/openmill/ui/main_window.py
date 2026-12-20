@@ -1,9 +1,11 @@
 """Hauptfenster: Menüband, Seiten, linke Leiste, Menüs, Statuszeile.
 
-Ab 0.9.2 wie in alphaCAM (nach Eriks Video): oben ein Menüband mit Reitern
-(Projekt, Bild, Zeichnen, Ändern, Fräsen, Ansicht, Simulation, G-Code), in der
-Mitte die passende Seite, links eine Leiste mit Ebenen, Vorlagen und
-Bearbeitungen.
+Ab 0.9.3 nach Eriks Liste: oben ein Menüband mit den Reitern Datei, Projekt,
+Bearbeiten, Ansicht, Geometrie und NC-Pfade (große Symbole, Gruppen mit
+Überschrift). „Datei“ zeigt eine eigene Seite mit den zuletzt verwendeten
+Dateien. Links der Projektmanager auf allen Reitern: Ebenen (darunter die
+Maschinenkonfiguration), Vorlagen, Bearbeitungen und Simulation. Unten die
+Eingabezeile und die Statusleiste mit X/Y und RASTER/ORTHO/AUTO.
 
 Fenstergröße, -position und die Lage der Seitenleisten werden beim Beenden in
 den Einstellungen gespeichert (Windows: Registry, Linux: ~/.config/OpenMill)
@@ -20,7 +22,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSettings, QSize, Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QPageLayout, QPainter
+from PySide6.QtPrintSupport import QPrintDialog, QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (
     QColorDialog,
     QDockWidget,
@@ -30,7 +33,9 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QScrollArea,
+    QSplitter,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -47,6 +52,7 @@ from openmill.core.vec import Vec2
 from openmill.io.dxf_io import DxfError, export_dxf, read_dxf
 from openmill.io.project_file import Project, ProjectFileError, load_project, save_project
 from openmill.ui import texts
+from openmill.ui.backstage import BackstagePage, add_recent
 from openmill.ui.data_store import DataStore
 from openmill.ui.dialogs.operation_dialog import OperationDialog
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
@@ -55,13 +61,15 @@ from openmill.ui.gcode_page import GcodePage
 from openmill.ui.icons import icon
 from openmill.ui.operations_model import OperationsModel
 from openmill.ui.panels.layers import LayersPanel
+from openmill.ui.panels.machine_tree import MachineTree
 from openmill.ui.panels.operations import OperationsPanel
 from openmill.ui.panels.properties import PropertiesPanel
 from openmill.ui.panels.templates import TemplatesPanel
 from openmill.ui.project_page import ProjectPage
-from openmill.ui.ribbon import Ribbon
+from openmill.ui.ribbon import Ribbon, Small, Variants
 from openmill.ui.shortcuts import load_keys, save_keys
 from openmill.ui.simulation_page import SimulationPage
+from openmill.ui.tools.catalog import GROUPS
 from openmill.ui.tools_page import ToolsPage
 from openmill.ui.vectorize_page import VectorizePage
 
@@ -87,11 +95,12 @@ SIM_TAB = 4
 """Index der Seite „Simulation“."""
 GCODE_TAB = 5
 """Index der Seite „G-Code ausgeben“."""
-RIBBON_PAGES = {
-    "project": PROJECT_TAB, "image": VECTORIZE_TAB, "draw": DRAW_TAB, "modify": DRAW_TAB,
-    "mill": DRAW_TAB, "view": DRAW_TAB, "sim": SIM_TAB, "gcode": GCODE_TAB,
-}
-"""Welche Seite zu welchem Reiter des Menübands gehört."""
+BACKSTAGE_TAB = 6
+"""Index der Datei-Seite (Reiter „Datei“)."""
+PAGE_RIBBON = {PROJECT_TAB: "project", VECTORIZE_TAB: "project", TOOLS_TAB: "nc",
+               GCODE_TAB: "project", BACKSTAGE_TAB: "file"}
+"""Welcher Reiter des Menübands zu einer Seite gehört (Zeichnung: Reiter bleibt)."""
+_KEY_GRADIENT = "view/gradient"
 
 
 def _scrollable(page: QWidget) -> QScrollArea:
@@ -145,6 +154,7 @@ class MainWindow(QMainWindow):
         self.simulation_page = SimulationPage(
             lambda: self.store.tools, lambda: self.project.stock, self.project_page.machine
         )
+        self._dock_before_backstage: list[bool] | None = None
         self._extra_modified = False
         """Bild, Rohteil oder Maschine seit dem Speichern geändert (nicht im Undo der Zeichnung)."""
 
@@ -160,6 +170,13 @@ class MainWindow(QMainWindow):
             (self.gcode_page, texts.PAGE_GCODE),
         ):
             self.tabs.addTab(page, title)
+        self.backstage = BackstagePage(self._settings, {
+            "new": self.new_project, "open": self.open_project, "save": self.save,
+            "save_as": self.save_as, "print": self.print_drawing,
+            "preview": self.print_preview, "options": self.edit_shortcuts,
+            "quit": self.close, "example": self.open_example,
+        }, self.project_info)
+        self.tabs.addTab(self.backstage, texts.PAGE_BACKSTAGE)
         self.tabs.setCurrentIndex(DRAW_TAB)  # Zeichnen ist der Hauptarbeitsplatz
         self.setCentralWidget(self.tabs)
 
@@ -172,9 +189,27 @@ class MainWindow(QMainWindow):
         self.side_tabs.setObjectName("side_tabs")
         self.side_tabs.setTabPosition(QTabWidget.TabPosition.South)
         self.side_tabs.setDocumentMode(True)
-        self.side_tabs.addTab(self.layers_panel, icon("layers"), texts.DOCK_LAYERS)
-        self.side_tabs.addTab(self.templates_panel, icon("templates"), texts.DOCK_TEMPLATES)
-        self.side_tabs.addTab(self.operations_panel, icon("operations"), texts.DOCK_OPERATIONS)
+        self.machine_tree = MachineTree()
+        layers_split = QSplitter(Qt.Orientation.Vertical)
+        layers_split.setObjectName("layers_split")
+        layers_split.addWidget(self.layers_panel)
+        layers_split.addWidget(self.machine_tree)
+        layers_split.setStretchFactor(0, 3)
+        layers_split.setStretchFactor(1, 1)
+        sim_scroll = _scrollable(self.simulation_page.panel)
+        # Unten nur Symbole (wie alphaCAM), der Name steht im Tooltip.
+        self.side_tabs.setIconSize(QSize(24, 24))
+        for widget, key, name in (
+            (layers_split, "layers", texts.DOCK_LAYERS),
+            (self.templates_panel, "templates", texts.DOCK_TEMPLATES),
+            (self.operations_panel, "operations", texts.DOCK_OPERATIONS),
+            (sim_scroll, "simulation", texts.DOCK_SIM),
+        ):
+            i = self.side_tabs.addTab(widget, icon(key), "")
+            self.side_tabs.setTabToolTip(i, name)
+            self.side_tabs.tabBar().setTabData(i, name)
+        self.sim_side = sim_scroll
+        self.layers_side = layers_split
         self.dock_side = self._add_dock(
             texts.DOCK_SIDE, Qt.DockWidgetArea.LeftDockWidgetArea, self.side_tabs
         )
@@ -278,82 +313,136 @@ class MainWindow(QMainWindow):
         return action
 
     def _build_toolbars(self) -> None:
-        """Menüband wie in alphaCAM: Reiter mit Knopfgruppen statt drei Leistenreihen.
+        """Menüband nach Eriks Liste: Datei, Projekt, Bearbeiten, Ansicht, Geometrie, NC-Pfade.
 
-        Projekt, Bild, Zeichnen, Ändern, Fräsen, Ansicht, Simulation, G-Code.
-        Der Reiter bestimmt auch die Seite in der Mitte: Zeichnen, Ändern,
-        Fräsen und Ansicht arbeiten alle auf derselben Zeichnung. Unten bleibt
-        die Fangleiste.
+        „Datei“ zeigt die Datei-Seite, alle anderen Reiter arbeiten auf der
+        Zeichnung. Unten bleibt die Fangleiste (Objektfänge).
         """
         self.nc_actions: dict[str, QAction] = {}
+        nc = self._nc_action
+        dp = self.draw_page
+        ta = dp.tool_actions
+        g = dp.action_groups
+        snap = dp.snap_bar.actions_by_name
         r = self.ribbon = Ribbon()
         r.set_quick_actions([self.new_action, self.open_action, self.save_action, None,
                              self.undo_action, self.redo_action])
+        r.add_page("file", texts.RIBBON_FILE)
+
         # Projekt
         page = r.add_page("project", texts.RIBBON_PROJECT)
-        page.add_group(texts.RGROUP_FILE, [self.new_action, self.open_action, self.save_action,
-                                           self.save_as_action], "bar_file")
-        page.add_group(texts.RGROUP_DXF, [self.import_action, self.export_action], "bar_dxf")
-        page.add_group(texts.RGROUP_HELP, [self.example_action], "bar_help")
-        # Bild
-        page = r.add_page("image", texts.RIBBON_IMAGE)
-        page.add_group(texts.RGROUP_IMAGE, [
-            self._nc_action("image_load", texts.VEC_LOAD.replace(" …", ""), texts.RIBBON_IMAGE_TIP,
-                            self.vectorize_page.choose_image),
-            self._nc_action("image_apply", texts.RIBBON_IMAGE_APPLY, texts.RIBBON_IMAGE_APPLY_TIP,
-                            self._apply_vectorize, "vectorize"),
-        ], "bar_image")
-        # Zeichnen und Ändern: die Leisten der Zeichenseite
-        bars = self.draw_page.toolbars  # Linie, Kreis, Bogen, Rechteck, Formen, Ändern, …
-        page = r.add_page("draw", texts.RIBBON_DRAW)
-        for bar in bars[:5]:
-            page.add_group(bar.windowTitle().replace("Zeichnen: ", ""), bar)
-        page = r.add_page("modify", texts.RIBBON_MODIFY)
-        for bar in bars[5:]:
-            page.add_group(bar.windowTitle().split(" (")[0], bar)
-        # Fräsen
-        page = r.add_page("mill", texts.RIBBON_MILL)
-        page.add_group(texts.RGROUP_TOOLS, [
-            self._nc_action("tools", texts.NC_TOOLS, texts.NC_TOOLS_TIP, self.show_tools),
-        ], "bar_tools")
-        page.add_group(texts.RGROUP_OPS, [
-            self._nc_action("templates", texts.NC_TEMPLATES, texts.NC_TEMPLATES_TIP,
-                            self.show_templates),
-            self._nc_action("pocket", texts.NC_POCKET, texts.NC_POCKET_TIP,
-                            lambda: self.new_operation("pocket")),
-            self._nc_action("profile", texts.NC_PROFILE, texts.NC_PROFILE_TIP,
-                            lambda: self.new_operation("profile")),
-        ], "bar_nc")
-        page.add_group(texts.RGROUP_COMPUTE, [
-            self._nc_action("compute_all", texts.NC_COMPUTE, texts.NC_COMPUTE_TIP,
-                            self.ops_model.compute_stale),
-            self._nc_action("ops_list", texts.NC_OPS_LIST, texts.NC_OPS_LIST_TIP,
-                            self.show_operations, "operations"),
-        ], "bar_compute")
+        page.add_group(texts.RGROUP_FILE, [
+            nc("insert_project", texts.ACT_INSERT_PROJECT, texts.ACT_INSERT_PROJECT_TIP,
+               self.insert_project),
+            Small([self.import_action, self.export_action]),
+        ], "grp_file")
+        page.add_group(texts.RGROUP_NC, [
+            nc("show_nc", texts.ACT_SHOW_NC, texts.ACT_SHOW_NC_TIP, self.show_gcode, "gcode"),
+            nc("load_nc", texts.ACT_LOAD_NC, texts.ACT_LOAD_NC_TIP, self.load_nc, "gcode_load"),
+            nc("save_nc", texts.ACT_SAVE_NC, texts.ACT_SAVE_NC_TIP, self.save_nc, "gcode_save"),
+        ], "grp_nc")
+        page.add_group(texts.RGROUP_IMAGE2, [
+            nc("image_load", texts.ACT_IMAGE_INSERT, texts.ACT_IMAGE_INSERT_TIP,
+               self.insert_image),
+            nc("vectorize", texts.ACT_VECTORIZE, texts.ACT_VECTORIZE_TIP, self.show_vectorize),
+            nc("image_apply", texts.ACT_VECTORIZE_APPLY, texts.RIBBON_IMAGE_APPLY_TIP,
+               self._apply_vectorize, "compute_all"),
+        ], "grp_image")
+        page.add_group(texts.RGROUP_MACHINE, [
+            nc("machine", texts.ACT_MACHINE, texts.ACT_MACHINE_TIP, self.show_machine),
+            nc("view3d", texts.NC_VIEW3D, texts.NC_VIEW3D_TIP, self.show_3d),
+        ], "grp_machine")
+        page.add_group(texts.RGROUP_SETTINGS, [
+            nc("keys", texts.ACT_KEYS, texts.ACT_KEYS, self.edit_shortcuts, "keyboard"),
+            self.example_action,
+        ], "grp_settings")
+
+        # Bearbeiten
+        page = r.add_page("edit", texts.RIBBON_EDIT)
+        self.delete_action.setIcon(icon("delete"))
+        page.add_group(texts.RGROUP_EDIT, [self.undo_action, self.redo_action,
+                                           self.delete_action], "grp_edit")
+        page.add_group(texts.RGROUP_MOVE, [
+            *(ta[k] for k in ("move", "copy", "rotate", "mirror", "scale")),
+            Small([ta["array"], ta["mirror_copy"]]),
+        ], "grp_move")
+        page.add_group(texts.RGROUP_BREAK, [
+            *(ta[k] for k in ("split", "trim", "join", "fillet", "offset")),
+            Small([ta[k] for k in ("trim_both", "extend", "chamfer", "reverse")]),
+        ], "grp_break")
+        page.add_group(texts.RGROUP_AREA, [
+            *(ta[k] for k in ("union", "difference", "intersection")),
+            Small([ta["xor"], dp.keep_originals]), dp.corner_radius,
+        ], "grp_area")
+
         # Ansicht
         page = r.add_page("view", texts.RIBBON_VIEW)
-        page.add_group(texts.RGROUP_VIEW, [
+        page.add_group(texts.RGROUP_CURRENT_VIEW, [
             self.zoom_action,
-            self._nc_action("view3d", texts.NC_VIEW3D, texts.NC_VIEW3D_TIP, self.show_3d),
-        ], "bar_view")
-        page.add_group(texts.RGROUP_DISPLAY, [
-            self._nc_action("background", texts.NC_BACKGROUND, texts.NC_BACKGROUND_TIP,
-                            self.choose_background),
-            self.text_under_action,
-        ], "bar_display")
-        # Simulation und G-Code
-        page = r.add_page("sim", texts.RIBBON_SIM)
-        page.add_group(texts.RGROUP_SIM, [
-            self._nc_action("simulation", texts.NC_SIM_RUN, texts.NC_SIM_TIP,
-                            self.simulate_project),
-        ], "bar_sim")
-        page = r.add_page("gcode", texts.RIBBON_GCODE)
-        page.add_group(texts.RGROUP_GCODE, [
-            self._nc_action("gcode", texts.NC_GCODE_MAKE, texts.NC_GCODE_TIP,
-                            self.show_gcode),
-        ], "bar_gcode")
+            nc("zoom_in", texts.ACT_ZOOM_IN, texts.ACT_ZOOM_IN, lambda: self.zoom(1.5)),
+            nc("zoom_out", texts.ACT_ZOOM_OUT, texts.ACT_ZOOM_OUT, lambda: self.zoom(1 / 1.5)),
+        ], "grp_current_view")
+        page.add_group(texts.RGROUP_SCREEN, [self.nc_actions["view3d"]], "grp_screen")
+        self.gradient_action = nc("gradient", texts.ACT_GRADIENT, texts.ACT_GRADIENT_TIP,
+                                  self.set_gradient)
+        self.gradient_action.setCheckable(True)
+        self.text_under_action.setIcon(icon("templates"))
+        self.text_under_action.setText(texts.ACT_TEXT_UNDER)
+        self.text_under_action.setToolTip(texts.ACT_TEXT_UNDER_TIP)
+        page.add_group(texts.RGROUP_DISPLAY_OPTIONS, [
+            nc("background", texts.NC_BACKGROUND, texts.NC_BACKGROUND_TIP,
+               self.choose_background),
+            self.gradient_action, self.text_under_action,
+        ], "grp_display")
+        pm = self.dock_side.toggleViewAction()
+        pm.setIcon(icon("sidebar"))
+        pm.setText(texts.ACT_PROJECT_MANAGER)
+        pm.setToolTip(texts.ACT_PROJECT_MANAGER_TIP)
+        page.add_group(texts.RGROUP_PROJECT_MANAGER, [pm], "grp_pm")
 
-        r.setCurrentIndex(r.index_of("draw"))
+        # Geometrie
+        page = r.add_page("geometry", texts.RIBBON_GEOMETRY)
+        page.add_group(texts.RGROUP_SNAPS, [snap["auto"], snap["ortho"], snap["grid"]],
+                       "grp_snaps")
+        page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
+        page.add_group(texts.RGROUP_LINES, g[texts.GROUP_LINE], "grp_lines")
+        page.add_group(texts.RGROUP_ARCS, [Variants(texts.VAR_ARCS, g[texts.GROUP_ARC])],
+                       "grp_arcs")
+        page.add_group(texts.RGROUP_CIRCLES, [Variants(texts.VAR_CIRCLES,
+                                                       g[texts.GROUP_CIRCLE])], "grp_circles")
+        page.add_group(texts.RGROUP_RECTS, [Variants(texts.VAR_RECTS, g[texts.GROUP_RECT])],
+                       "grp_rects")
+        page.add_group(texts.RGROUP_SPECIAL, g[texts.GROUP_SHAPES], "grp_special")
+
+        # NC-Pfade
+        page = r.add_page("nc", texts.RIBBON_NC)
+        page.add_group(texts.RGROUP_TOOL, [
+            nc("tools", texts.ACT_TOOL_DEFINE, texts.NC_TOOLS_TIP, self.show_tools),
+        ], "grp_tool")
+        page.add_group(texts.RGROUP_MACHINING, [
+            nc("templates", texts.ACT_STYLES, texts.NC_TEMPLATES_TIP, self.show_templates),
+            nc("profile", texts.ACT_PROFILE, texts.ACT_PROFILE_TIP,
+               lambda: self.new_operation("profile")),
+            nc("pocket", texts.ACT_POCKET, texts.ACT_POCKET_TIP,
+               lambda: self.new_operation("pocket")),
+            nc("edit_op", texts.ACT_EDIT_OP, texts.ACT_EDIT_OP_TIP, self.edit_current_operation),
+        ], "grp_machining")
+        page.add_group(texts.RGROUP_COMPUTE, [
+            nc("compute_all", texts.NC_COMPUTE, texts.NC_COMPUTE_TIP,
+               self.ops_model.compute_stale),
+            nc("ops_list", texts.NC_OPS_LIST, texts.NC_OPS_LIST_TIP, self.show_operations,
+               "operations"),
+        ], "grp_compute")
+        page.add_group(texts.RGROUP_OUTPUT, [
+            nc("simulation", texts.ACT_SIMULATION, texts.ACT_SIMULATION_TIP,
+               self.show_simulation),
+            self.nc_actions["show_nc"], self.nc_actions["save_nc"],
+        ], "grp_output")
+        assert all(a in r.all_actions() for grp in GROUPS for a in g[grp] if grp in (
+            texts.GROUP_LINE, texts.GROUP_CIRCLE, texts.GROUP_ARC, texts.GROUP_RECT,
+            texts.GROUP_SHAPES))
+
+        r.setCurrentIndex(r.index_of("geometry"))
         r.currentChanged.connect(self._ribbon_changed)
         r.tabBarClicked.connect(lambda i: self._ribbon_changed(i, force=True))
         # Menüleiste und Menüband zusammen über der ganzen Fensterbreite
@@ -365,38 +454,67 @@ class MainWindow(QMainWindow):
         col.addWidget(r)
         self.setMenuWidget(top)
 
-        snap = self.draw_page.snap_bar
-        snap.setIconSize(QSize(TOOLBAR_ICON, TOOLBAR_ICON))
-        self.addToolBar(Qt.ToolBarArea.BottomToolBarArea, snap)
-        self.toolbars = [*r.all_toolbars(), snap]
-        self.toolbars_menu.addAction(snap.toggleViewAction())
+        snap_bar = dp.snap_bar
+        snap_bar.setIconSize(QSize(TOOLBAR_ICON, TOOLBAR_ICON))
+        self.addToolBar(Qt.ToolBarArea.BottomToolBarArea, snap_bar)
+        self.toolbars = [snap_bar]
+        self.toolbars_menu.addAction(snap_bar.toggleViewAction())
         self.draw_page.activated.connect(self._drawing_activated)
         self._default_state = self.saveState()
         text_under = self._settings.value(_KEY_TOOLBAR_TEXT, True)
         self.text_under_action.setChecked(str(text_under).lower() in ("true", "1"))
         self._set_toolbar_text(self.text_under_action.isChecked())
+        gradient = self._settings.value(_KEY_GRADIENT, True)
+        self.gradient_action.setChecked(str(gradient).lower() in ("true", "1"))
+        self.set_gradient(self.gradient_action.isChecked())
 
     def _ribbon_changed(self, index: int, force: bool = False) -> None:
-        """Reiter im Menüband gewählt: passende Seite und Seitenleiste zeigen."""
+        """Reiter im Menüband gewählt: „Datei“ zeigt die Datei-Seite, sonst die Zeichnung."""
         key = self.ribbon.key_at(index)
-        page = RIBBON_PAGES.get(key, DRAW_TAB)
-        if force or self.tabs.currentIndex() != TOOLS_TAB or key != "mill":
-            self.tabs.setCurrentIndex(page)
-        side = {"draw": self.layers_panel, "modify": self.layers_panel,
-                "mill": self.templates_panel}.get(key)
-        if side is not None:
-            self.side_tabs.setCurrentWidget(side)
+        if key == "file":
+            self.show_backstage()
+            return
+        if self.tabs.currentIndex() == BACKSTAGE_TAB or force or key in ("edit", "geometry"):
+            self.tabs.setCurrentIndex(DRAW_TAB)
+        if key == "nc" and force:
+            self.side_tabs.setCurrentWidget(self.templates_panel)
+        elif key in ("edit", "geometry") and self.side_tabs.currentWidget() is self.sim_side:
+            self.side_tabs.setCurrentWidget(self.layers_side)
 
     def _page_changed(self, index: int) -> None:
-        """Seite von außen gewechselt (z. B. „In Simulation prüfen“): Menüband nachziehen."""
-        key = self.ribbon.key_at(self.ribbon.currentIndex())
-        if RIBBON_PAGES.get(key) == index or (index == TOOLS_TAB and key == "mill"):
+        """Seite gewechselt (z. B. „In Simulation prüfen“): Menüband und Leiste nachziehen."""
+        # Die Datei-Seite nutzt die ganze Fläche; danach kommen Leisten und Band wieder.
+        hideable: tuple[QWidget, ...] = (self.dock_side, self.dock_properties,
+                                         self.draw_page.snap_bar)
+        if index == BACKSTAGE_TAB:
+            if self._dock_before_backstage is None:
+                self._dock_before_backstage = [not w.isHidden() for w in hideable]
+            for w in hideable:
+                w.hide()
+            self.ribbon.setMaximumHeight(self.ribbon.tabBar().sizeHint().height())
+        elif self._dock_before_backstage is not None:
+            for w, visible in zip(hideable, self._dock_before_backstage, strict=True):
+                w.setVisible(visible)
+            self._dock_before_backstage = None
+            self.ribbon.setMaximumHeight(16777215)
+        if index == SIM_TAB and self.side_tabs.currentWidget() is not self.sim_side:
+            self.side_tabs.blockSignals(True)
+            self.side_tabs.setCurrentWidget(self.sim_side)
+            self.side_tabs.blockSignals(False)
+        target = PAGE_RIBBON.get(index)
+        if target is None or self.ribbon.key_at(self.ribbon.currentIndex()) == target:
             return
-        target = {PROJECT_TAB: "project", VECTORIZE_TAB: "image", DRAW_TAB: "draw",
-                  TOOLS_TAB: "mill", SIM_TAB: "sim", GCODE_TAB: "gcode"}[index]
         self.ribbon.blockSignals(True)
         self.ribbon.setCurrentIndex(self.ribbon.index_of(target))
         self.ribbon.blockSignals(False)
+
+    def _side_changed(self, index: int) -> None:
+        """Projektmanager unten umgeschaltet: Simulation zeigt die Simulationsansicht."""
+        if self.side_tabs.widget(index) is self.sim_side:
+            if self.tabs.currentIndex() != SIM_TAB:
+                self.tabs.setCurrentIndex(SIM_TAB)
+        elif self.tabs.currentIndex() == SIM_TAB:
+            self.tabs.setCurrentIndex(DRAW_TAB)
 
     def _drawing_activated(self) -> None:
         """Zeichenbefehl gewählt: Zeichnung zeigen (Reiter bleibt, wenn er schon passt)."""
@@ -404,11 +522,9 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex(DRAW_TAB)
 
     def _set_toolbar_text(self, on: bool) -> None:
-        """Beschriftung unter den Symbolen (wie alphaCAM) oder nur Symbole."""
-        style = (Qt.ToolButtonStyle.ToolButtonTextUnderIcon if on
-                 else Qt.ToolButtonStyle.ToolButtonIconOnly)
-        for bar in getattr(self, "toolbars", []):
-            bar.setToolButtonStyle(style)
+        """Beschriftung unter den großen Symbolen (wie alphaCAM) oder nur Symbole."""
+        if hasattr(self, "ribbon"):
+            self.ribbon.set_text_under(on)
         self._settings.setValue(_KEY_TOOLBAR_TEXT, on)
 
     def reset_toolbars(self) -> None:
@@ -420,11 +536,21 @@ class MainWindow(QMainWindow):
     # --- Fräsen ------------------------------------------------------------
     def show_tools(self) -> None:
         """Werkzeugbibliothek zeigen (nochmal klicken: zurück zur Zeichnung)."""
-        if self.tabs.currentIndex() == TOOLS_TAB:
-            self.tabs.setCurrentIndex(DRAW_TAB)
-        else:
-            self.ribbon.setCurrentIndex(self.ribbon.index_of("mill"))
-            self.tabs.setCurrentIndex(TOOLS_TAB)
+        self.tabs.setCurrentIndex(DRAW_TAB if self.tabs.currentIndex() == TOOLS_TAB
+                                  else TOOLS_TAB)
+
+    def show_simulation(self) -> None:
+        """Simulation links im Projektmanager öffnen (rechnet, falls veraltet)."""
+        self.dock_side.show()
+        self.side_tabs.setCurrentWidget(self.sim_side)
+
+    def edit_current_operation(self) -> None:
+        op_id = self.operations_panel.current_id()
+        if not op_id:
+            self.show_operations()
+            self.statusBar().showMessage(texts.ACT_EDIT_OP_NONE, 6000)
+            return
+        self.open_operation_dialog(op_id)
 
     def show_templates(self) -> None:
         self.dock_side.show()
@@ -522,6 +648,117 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(VECTORIZE_TAB)
         self.vectorize_page.apply()
 
+    def show_vectorize(self) -> None:
+        self.tabs.setCurrentIndex(VECTORIZE_TAB)
+
+    def insert_image(self) -> None:
+        self.tabs.setCurrentIndex(VECTORIZE_TAB)
+        self.vectorize_page.choose_image()
+
+    def show_machine(self) -> None:
+        """Maschine & Rohteil (nochmal klicken: zurück zur Zeichnung)."""
+        self.tabs.setCurrentIndex(DRAW_TAB if self.tabs.currentIndex() == PROJECT_TAB
+                                  else PROJECT_TAB)
+
+    def show_backstage(self) -> None:
+        self.backstage.refresh()
+        self.tabs.setCurrentIndex(BACKSTAGE_TAB)
+
+    def leave_backstage(self) -> None:
+        """Datei-Seite verlassen: zurück zur Zeichnung, Reiter Projekt."""
+        self.tabs.setCurrentIndex(DRAW_TAB)
+        self.ribbon.blockSignals(True)
+        self.ribbon.setCurrentIndex(self.ribbon.index_of("project"))
+        self.ribbon.blockSignals(False)
+
+    def _open_recent(self, name: str) -> None:
+        path = Path(name)
+        if not path.exists():
+            QMessageBox.warning(self, texts.TITLE_ERROR, f"{path}\n{texts.BS_MISSING}")
+            return
+        if self._ask_save() and self.load(path):
+            self.leave_backstage()
+
+    def project_info(self) -> str:
+        """Text für Datei → Info."""
+        doc = self.project.document
+        x, y, z = self.project.stock.size
+        return texts.BS_PROJECT_INFO.format(
+            name=self.path.name if self.path else texts.UNTITLED,
+            folder=self.path.parent if self.path else texts.BS_PROJECT_UNSAVED,
+            entities=len(doc.entities), layers=len(doc.layers),
+            ops=len(self.project.operations), stock=f"{x:g} × {y:g} × {z:g} mm",
+            machine=self.project_page.machine().name,
+        )
+
+    # --- NC ----------------------------------------------------------------
+    def load_nc(self) -> None:
+        """G-Code-Datei öffnen und in der Simulation prüfen."""
+        self.show_simulation()
+        self.simulation_page.open_file()
+
+    def save_nc(self) -> None:
+        self.gcode_page.generate()
+        self.gcode_page.save_as()
+
+    # --- Drucken -----------------------------------------------------------
+    def _printer(self) -> QPrinter:
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setPageOrientation(QPageLayout.Orientation.Landscape)
+        return printer
+
+    def _print_to(self, printer: QPrinter) -> None:
+        painter = QPainter(printer)
+        page = printer.pageRect(QPrinter.Unit.DevicePixel)
+        pm = self.canvas.grab()
+        scaled = pm.scaled(int(page.width()), int(page.height()),
+                           Qt.AspectRatioMode.KeepAspectRatio,
+                           Qt.TransformationMode.SmoothTransformation)
+        painter.drawPixmap(0, 0, scaled)
+        painter.end()
+
+    def print_drawing(self) -> None:
+        """Zeichnung drucken (so wie sie gerade zu sehen ist)."""
+        printer = self._printer()
+        dialog = QPrintDialog(printer, self)
+        if dialog.exec():
+            self._print_to(printer)
+
+    def print_preview(self) -> None:
+        dialog = QPrintPreviewDialog(self._printer(), self)
+        dialog.paintRequested.connect(self._print_to)
+        dialog.exec()
+
+    # --- Projekt einfügen --------------------------------------------------
+    def insert_project(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(
+            self, texts.TITLE_INSERT_PROJECT, self._last_dir(), texts.FILTER_PROJECT
+        )
+        if name:
+            self.insert_project_file(Path(name))
+
+    def insert_project_file(self, path: Path) -> int:
+        """Zeichnung einer anderen Projektdatei einfügen (Ebenen nach Namen, ein Undo-Schritt)."""
+        try:
+            other = load_project(path)
+        except (OSError, ProjectFileError) as exc:
+            QMessageBox.critical(self, texts.TITLE_ERROR, str(exc))
+            return 0
+        doc = self.project.document
+        names = {layer.id: layer.name for layer in other.document.layers}
+        with doc.transaction(texts.TITLE_INSERT_PROJECT):
+            by_name = {layer.name: layer.id for layer in doc.layers}
+            for e in other.document.entities:
+                lname = names.get(e.layer, e.layer)
+                if lname not in by_name:
+                    layer = Layer(new_id(), lname)
+                    doc.add_layer(layer)
+                    by_name[lname] = layer.id
+                doc.add(replace(with_layer(e, by_name[lname]), id=new_id()))
+        count = len(other.document.entities)
+        self.statusBar().showMessage(texts.MSG_INSERTED.format(count=count, name=path.name), 6000)
+        return count
+
     # --- Ansicht -----------------------------------------------------------
     def choose_background(self) -> None:
         """Hintergrundfarbe der Zeichnung wählen (wird gespeichert)."""
@@ -534,10 +771,21 @@ class MainWindow(QMainWindow):
             canvas.set_bg_color(name)
         self._settings.setValue(_KEY_BG, name)
 
+    def zoom(self, factor: float) -> None:
+        self.canvas.view.zoom_at(factor, self.canvas.width() / 2, self.canvas.height() / 2)
+        self.canvas.update()
+
+    def set_gradient(self, on: bool) -> None:
+        for canvas in (self.canvas, self.vectorize_page.canvas):
+            canvas.gradient = on
+            canvas.update()
+        self._settings.setValue(_KEY_GRADIENT, on)
+
     def show_3d(self) -> None:
         """Schnelle 3D-Ansicht: Taschentiefen am Rohteil (Simulation ohne Werkzeugweg)."""
-        self.ribbon.setCurrentIndex(self.ribbon.index_of("sim"))
-        self.simulate_project()
+        self.show_simulation()
+        if self.simulation_page.stale:
+            self.simulate_project()
         self.simulation_page.show_3d()
 
     def _build_status_bar(self) -> None:
@@ -555,6 +803,25 @@ class MainWindow(QMainWindow):
             "background: #fff3b0; color: #5c4400; padding: 1px 6px; border-radius: 3px;"
         )
         bar.addPermanentWidget(self.machine_warning)
+        self.status_buttons: dict[str, QToolButton] = {}
+        snaps = self.draw_page.snap_bar.actions_by_name
+        for key, text in (("grid", texts.STATUS_SNAP), ("ortho", texts.STATUS_ORTHO),
+                          ("auto", texts.STATUS_AUTO)):
+            b = QToolButton()
+            b.setObjectName(f"status_{key}")
+            b.setCheckable(True)
+            b.setChecked(snaps[key].isChecked())
+            b.setText(text)
+            b.setToolTip(snaps[key].toolTip() or snaps[key].text())
+            b.setAutoRaise(True)
+            b.toggled.connect(snaps[key].setChecked)
+            snaps[key].toggled.connect(b.setChecked)
+            bar.addPermanentWidget(b)
+            self.status_buttons[key] = b
+        zoom = QToolButton()
+        zoom.setDefaultAction(self.zoom_action)
+        zoom.setAutoRaise(True)
+        bar.addPermanentWidget(zoom)
         bar.addPermanentWidget(self.cursor_label)
         bar.addPermanentWidget(self.rel_label)
         bar.addPermanentWidget(self.unit_label)
@@ -577,6 +844,11 @@ class MainWindow(QMainWindow):
         self.ops_model.changed.connect(self._program_changed)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.tabs.currentChanged.connect(self._page_changed)
+        self.side_tabs.currentChanged.connect(self._side_changed)
+        self.backstage.open_requested.connect(self._open_recent)
+        self.backstage.back_requested.connect(self.leave_backstage)
+        self.machine_tree.open_requested.connect(self.show_machine)
+        self.store.tools_changed.connect(self._show_setup)
         self.templates_panel.apply_requested.connect(self.apply_template)
         self.templates_panel.save_requested.connect(self.save_template)
         self.templates_panel.delete_requested.connect(self.delete_template)
@@ -620,9 +892,10 @@ class MainWindow(QMainWindow):
     def _doc_changed(self) -> None:
         doc = self.project.document
         self.undo_action.setEnabled(doc.can_undo())
-        self.undo_action.setText(
-            texts.ACTION_UNDO_NAMED.format(name=doc.undo_name()) if doc.can_undo()
-            else texts.ACTION_UNDO
+        # Name des Schritts im Tooltip, damit der große Knopf seine Breite behält
+        self.undo_action.setToolTip(
+            texts.ACTION_UNDO_NAMED.format(name=doc.undo_name()).replace("&", "")
+            if doc.can_undo() else texts.ACTION_UNDO.replace("&", "")
         )
         self.redo_action.setEnabled(doc.can_redo())
         self._selection_changed()
@@ -681,7 +954,13 @@ class MainWindow(QMainWindow):
         self._extra_modified = True
         self._update_title()
 
+    def _show_setup(self) -> None:
+        """Maschinenkonfiguration links unten aktualisieren."""
+        self.machine_tree.show_setup(self.project_page.machine(), self.project.stock,
+                                     len(self.store.tools))
+
     def _show_stock(self) -> None:
+        self._show_setup()
         rect = stock_rect(self.project.stock)
         self.canvas.set_stock_rect(rect)
         self.vectorize_page.canvas.set_stock_rect(rect)
@@ -695,6 +974,7 @@ class MainWindow(QMainWindow):
         self._mark_modified()
 
     def _machine_changed(self) -> None:
+        self._show_setup()
         self._show_machine_warning()
         self._program_changed()
         self.operations_panel.refresh()
@@ -836,6 +1116,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, texts.TITLE_ERROR, str(exc))
             return False
         self._remember_dir(path)
+        add_recent(self._settings, path)
         self._set_project(project, path)
         self.statusBar().showMessage(texts.MSG_LOADED.format(path=path), 5000)
         return True
@@ -869,6 +1150,7 @@ class MainWindow(QMainWindow):
         self._saved_state = self.project.document.state
         self._extra_modified = False
         self._remember_dir(path)
+        add_recent(self._settings, path)
         self._update_title()
         self.statusBar().showMessage(texts.MSG_SAVED.format(path=path), 5000)
         return True

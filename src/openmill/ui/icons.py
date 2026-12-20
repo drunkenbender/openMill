@@ -5,12 +5,19 @@ Die Fang- und Zeichensymbole stammen aus LibreCAD (CC0, siehe
 Operationen, Fräsen, Simulation …), ist im gleichen Stil selbst gezeichnet
 (``data/icons/openmill``). Die SVG-Dateien werden mit QtSvg in Bilder
 gerechnet, damit sie auch im gepackten Programm sicher erscheinen.
+
+Helles und dunkles Windows-Design: Die Symbole sind mit schwarzen Linien
+gezeichnet. Ist die Oberfläche dunkel, werden alle grauen und schwarzen
+Bildpunkte beim Malen hell umgerechnet (Farben bleiben). Das passiert in
+:class:`ThemedSvgEngine` bei jedem Zeichnen, also auch sofort, wenn Windows
+während des Betriebs umschaltet.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+import numpy as np
+from PySide6.QtCore import QRect, QRectF, QSize, Qt
+from PySide6.QtGui import QGuiApplication, QIcon, QIconEngine, QImage, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from openmill.cam.datafiles import default_data_dir
@@ -97,6 +104,31 @@ ICONS: dict[str, str] = {
     "background": "openmill/background",
     "view3d": "openmill/view3d",
     "image_load": "openmill/image_load",
+    # 0.9.3: Menüband nach Eriks Liste, Datei-Seite, Simulation
+    "delete": "openmill/delete",
+    "zoom_in": "openmill/zoom_in",
+    "zoom_out": "openmill/zoom_out",
+    "gcode_load": "openmill/gcode_load",
+    "gcode_save": "openmill/gcode_save",
+    "insert_project": "openmill/insert_project",
+    "machine": "openmill/machine",
+    "keyboard": "openmill/keyboard",
+    "gradient": "openmill/gradient",
+    "sidebar": "openmill/sidebar",
+    "edit_op": "openmill/edit_op",
+    "print": "openmill/print",
+    "print_preview": "openmill/print_preview",
+    "info": "openmill/info",
+    "help": "openmill/help",
+    "exit": "openmill/exit",
+    "recent": "openmill/recent",
+    "pin": "openmill/pin",
+    "settings": "openmill/settings",
+    "sim_play": "openmill/sim_play",
+    "sim_pause": "openmill/sim_pause",
+    "sim_step": "openmill/sim_step",
+    "sim_rewind": "openmill/sim_rewind",
+    "sim_end": "openmill/sim_end",
 }
 
 # Kurze Beschriftung unter dem Symbol (der volle Name steht im Tooltip).
@@ -128,25 +160,118 @@ SHORT: dict[str, str] = {
 }
 
 _cache: dict[str, QIcon] = {}
+_engines: list[QIconEngine] = []
+"""Python-Objekte der Engines am Leben halten (QIcon kennt nur den C++-Teil)."""
+
+
+def is_dark() -> bool:
+    """Ist die Oberfläche gerade dunkel (Windows/Linux im dunklen Design)?"""
+    app = QGuiApplication.instance()
+    if not isinstance(app, QGuiApplication):
+        return False
+    return QGuiApplication.palette().color(QPalette.ColorRole.Window).lightness() < 128
+
+
+def for_dark(img: QImage) -> QImage:
+    """Graue/schwarze Bildpunkte hell umrechnen, farbige leicht aufhellen."""
+    img = img.convertToFormat(QImage.Format.Format_ARGB32)
+    w, h = img.width(), img.height()
+    ptr = img.bits()
+    a = np.frombuffer(ptr, dtype=np.uint8).reshape(h, img.bytesPerLine())[:, : w * 4]
+    px = a.reshape(h, w, 4).astype(np.float32)  # B, G, R, A
+    rgb = px[..., :3]
+    hi = rgb.max(axis=2)
+    lo = rgb.min(axis=2)
+    sat = np.where(hi > 0, (hi - lo) / np.maximum(hi, 1), 0)
+    grey = sat < 0.25
+    inv = 235.0 - rgb * 0.75
+    lifted = rgb + (255.0 - rgb) * 0.15
+    out = np.where(grey[..., None], inv, lifted)
+    res = px.copy()
+    res[..., :3] = np.clip(out, 0, 255)
+    data = np.ascontiguousarray(res.astype(np.uint8))
+    out_img = QImage(data.data, w, h, 4 * w, QImage.Format.Format_ARGB32)
+    return out_img.copy()  # eigene Daten (numpy-Puffer wird freigegeben)
+
+
+class ThemedSvgEngine(QIconEngine):
+    """Malt eine SVG-Datei passend zum hellen oder dunklen Design."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__()
+        self.path = path
+        self.renderer = QSvgRenderer(path)
+        self._pix: dict[tuple[int, int, bool, int], QPixmap] = {}
+
+    def valid(self) -> bool:
+        return self.renderer.isValid()
+
+    def _render(self, w: int, h: int, mode: QIcon.Mode) -> QPixmap:
+        dark = is_dark()
+        key = (w, h, dark, int(mode.value))
+        cached = self._pix.get(key)
+        if cached is not None:
+            return cached
+        img = QImage(max(w, 1), max(h, 1), QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(img)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.renderer.render(painter, QRectF(0, 0, w, h))
+        painter.end()
+        if dark:
+            img = for_dark(img)
+        if mode == QIcon.Mode.Disabled:
+            grey = img.convertToFormat(QImage.Format.Format_ARGB32)
+            faded = QImage(grey.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            faded.fill(Qt.GlobalColor.transparent)
+            p = QPainter(faded)
+            p.setOpacity(0.35)
+            p.drawImage(0, 0, grey)
+            p.end()
+            img = faded
+        pm = QPixmap.fromImage(img)
+        self._pix[key] = pm
+        return pm
+
+    def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        return self._render(size.width(), size.height(), mode)
+
+    def scaledPixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State,
+                     scale: float) -> QPixmap:
+        pm = self._render(round(size.width() * scale), round(size.height() * scale), mode)
+        pm = QPixmap(pm)
+        pm.setDevicePixelRatio(scale)
+        return pm
+
+    def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode,
+              state: QIcon.State) -> None:
+        scale = painter.device().devicePixelRatioF() if painter.device() else 1.0
+        pm = self._render(round(rect.width() * scale), round(rect.height() * scale), mode)
+        painter.drawPixmap(rect, pm)
+
+    def actualSize(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QSize:
+        return size
+
+    def isNull(self) -> bool:
+        return not self.renderer.isValid()
+
+    def clone(self) -> QIconEngine:
+        engine = ThemedSvgEngine(self.path)
+        _engines.append(engine)
+        return engine
 
 
 def icon(key: str) -> QIcon:
-    """Symbol zum Schlüssel (leer, wenn unbekannt)."""
+    """Symbol zum Schlüssel (leer, wenn unbekannt); passt sich hell/dunkel an."""
     if key in _cache:
         return _cache[key]
     rel = ICONS.get(key)
     result = QIcon()
     if rel is not None:
-        renderer = QSvgRenderer(str(ICON_DIR / f"{rel}.svg"))
-        if renderer.isValid():
-            for size in (16, 20, 24, 32, 48, 64):
-                pm = QPixmap(size, size)
-                pm.fill(Qt.GlobalColor.transparent)
-                painter = QPainter(pm)
-                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                renderer.render(painter, QRectF(0, 0, size, size))
-                painter.end()
-                result.addPixmap(pm)
+        engine = ThemedSvgEngine(str(ICON_DIR / f"{rel}.svg"))
+        if engine.valid():
+            _engines.append(engine)
+            result = QIcon(engine)
     _cache[key] = result
     return result
 

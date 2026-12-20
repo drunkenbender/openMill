@@ -19,9 +19,10 @@ def test_window_opens_with_pages_and_ribbon(qtbot: QtBot, tmp_path: Path) -> Non
     qtbot.addWidget(window)
     window.show()
     assert window.isVisible()
-    assert window.tabs.count() == 6
+    assert window.tabs.count() == 7
     assert window.tabs.tabText(0) == "Projekt && Rohteil"
     assert window.tabs.tabText(5) == "G-Code ausgeben"
+    assert window.tabs.tabText(6) == texts.PAGE_BACKSTAGE
     assert texts.WINDOW_TITLE in window.windowTitle()
     assert len(window.findChildren(QDockWidget)) == 2
     assert window.statusBar().currentMessage() == texts.STATUS_READY

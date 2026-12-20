@@ -98,20 +98,34 @@ Regeln: alle Maße in mm, Winkel in Grad, Y nach oben. Alle Texte der
 Oberfläche stehen in `src/openmill/ui/texts.py`. Jede Änderung an der
 Zeichnung ist rückgängig machbar.
 
-## Aufbau des Fensters (ab 0.9.2, wie alphaCAM)
+## Aufbau des Fensters (ab 0.9.3, nach Eriks Liste)
 
-Oben ein **Menüband** mit Reitern: **Projekt**, **Bild**, **Zeichnen**,
-**Ändern**, **Fräsen**, **Ansicht**, **Simulation**, **G-Code**. Jeder Reiter
-zeigt nur seine Knöpfe; Zeichnen, Ändern, Fräsen und Ansicht arbeiten auf
-derselben Zeichnung. Links neben den Reitern stehen immer Neu, Öffnen,
-Speichern, Rückgängig und Wiederholen. Unten die Fang-Leiste.
+Oben ein **Menüband** mit den Reitern **Datei**, **Projekt**, **Bearbeiten**,
+**Ansicht**, **Geometrie** und **NC-Pfade**. Große Symbole (32 px) mit dem
+Namen darunter, in Gruppen mit Überschrift. Kreise, Bögen und Rechtecke sind
+je ein großer Knopf mit Pfeil (Klick = zuletzt benutzte Variante). Links neben
+den Reitern stehen immer Neu, Öffnen, Speichern, Rückgängig und Wiederholen.
 
-Die **linke Leiste** schaltet unten um zwischen **Ebenen**, **Vorlagen** und
-**Bearbeitungen** (wie Layer, Styles und Bearbeitungen in alphaCAM). Unter
-**Ansicht** lassen sich die **Hintergrundfarbe** der Zeichnung wählen und die
-**3D-Ansicht** öffnen (Rohteil mit allen Taschen, drehbar).
+| Reiter | Gruppen |
+|---|---|
+| Datei | eigene Seite: Neu, Öffnen, Speichern, Speichern unter, Drucken, Druckvorschau, Info, Zuletzt verwendet (anheftbar, Vorschau beim Darüberfahren), Hilfe, Optionen, Beenden |
+| Projekt | Datei (Einfügen, DXF), NC (anzeigen, laden, speichern), Bild (einfügen, vektorisieren), Maschine (Maschine & Rohteil, 3D-Ansicht), Einstellungen |
+| Bearbeiten | Bearbeiten, Verschieben/Kopieren, Bruch/Verbinden, Geometrie-Erzeugung (boolesche Operationen) |
+| Ansicht | Aktuelle Ansicht (Zoom), Bildschirm (3D), Anzeige-Optionen (Hintergrund, Farbverlauf, Beschriftung), Projektmanager |
+| Geometrie | Fangfunktionen, Auswahl, Linien, Bögen, Kreise, Rechteck, Spezielle 2D-Geometrien |
+| NC-Pfade | Werkzeug, Bearbeitungen (Vorlagen, Schruppen/Schlichten, Taschen- und Inselfräsen, ändern), Fräsbahnen, Ausgabe |
 
-## Zeichnen (Reiter „Zeichnen“ und „Ändern“)
+Die Symbole sind schwarz gezeichnet und werden im dunklen Windows-Design beim
+Malen hell umgerechnet (`ui/icons.py`), also auch sofort beim Umschalten.
+
+Links der **Projektmanager** auf allen Reitern; unten umschalten zwischen
+**Ebenen** (darunter die Maschinenkonfiguration), **Vorlagen**,
+**Bearbeitungen** und **Simulation** (Start/Pause, Einzelschritt, Tempo,
+Toleranz, Transparenz für Rohteil, Bahnen und Werkzeug, Laufzeit, Prüfungen).
+Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
+Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
+
+## Zeichnen (Reiter „Geometrie“ und „Bearbeiten“)
 
 | Leiste | Befehle |
 |---|---|
@@ -172,7 +186,7 @@ Hinweis zur Technik: Die Zeichenfläche ist ein eigenes `QWidget` statt der in
 der Spezifikation genannten `QGraphicsView`. So gibt es nur eine Kopie der
 Geometrie (im Kern), die direkt gemalt wird.
 
-## Bild vektorisieren (Reiter „Bild“)
+## Bild vektorisieren (Reiter „Projekt“, Gruppe Bild)
 
 1. **Bild laden …** (PNG, JPG, BMP, TIFF). Die linke obere Bildecke liegt im
    Nullpunkt, wie die linke obere Ecke des Rohteils.
@@ -195,7 +209,7 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
 
 ## Werkzeuge, Rohteil und Maschine
 
-* **Reiter „Projekt“**: Rohteil (Länge, Breite, Dicke, Nullpunkt,
+* **Reiter „Projekt“ → Maschine & Rohteil**: Rohteil (Länge, Breite, Dicke, Nullpunkt,
   Material) und Maschine. Z 0 ist die Oberseite. Das Rohteil erscheint beim
   Zeichnen als gestrichelter Rahmen. Fehlen Maschinenwerte (0), steht unten
   eine gelbe Warnung.
@@ -208,7 +222,7 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
   für alle Projekte. Beim ersten Start werden die Vorgaben aus
   `src/openmill/data` dorthin kopiert.
 
-## Fräsbahnen (Reiter „Fräsen“)
+## Fräsbahnen (Reiter „NC-Pfade“)
 
 **Schnell mit Vorlagen** (wie die Styles / „Wkz-Matten“ in alphaCAM): Konturen
 anklicken, links unter **Vorlagen** z. B. „Tasche D10 + D06 T20“ doppelklicken.
@@ -239,7 +253,7 @@ Gleichlauf bei rechtsdrehender Spindel: außen im Uhrzeigersinn, innen und in
 Taschen gegen den Uhrzeigersinn. Die Bahnen werden nicht gespeichert, nur die
 Einstellungen; beim Öffnen wird neu gerechnet.
 
-## G-Code (Reiter „G-Code“)
+## G-Code (Reiter „Projekt“, Gruppe NC)
 
 Der G-Code hat genau das Format des alphaCAM-Programms, das in der Werkstatt
 unverändert auf der Maschine läuft (Vorlage `post/templates/haas_alphacam.j2`):
@@ -276,7 +290,7 @@ es Zeile für Zeile wieder.
 Eigene Vorlage: `haas_alphacam.j2` kopieren, anpassen und den Dateinamen in der
 Maschine unter „Postprozessor“ eintragen.
 
-## Simulation (Reiter „Simulation“)
+## Simulation (Projektmanager → Simulation)
 
 Simuliert wird der erzeugte G-Code selbst (oder eine geöffnete G-Code-Datei,
 z. B. ein alphaCAM-Programm). Das Rohteil ist ein Höhenbild mit 0,25-mm-Zellen;

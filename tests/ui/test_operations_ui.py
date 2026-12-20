@@ -44,8 +44,11 @@ def make_op(w: MainWindow, kind: str, sq: Polyline) -> str:
 
 def test_side_panel_tabs(window: MainWindow) -> None:
     assert window.dock_side.widget() is window.side_tabs
-    tabs = [window.side_tabs.tabText(i) for i in range(window.side_tabs.count())]
-    assert tabs == [texts.DOCK_LAYERS, texts.DOCK_TEMPLATES, texts.DOCK_OPERATIONS]
+    tabs = [window.side_tabs.tabToolTip(i) for i in range(window.side_tabs.count())]
+    assert tabs == [texts.DOCK_LAYERS, texts.DOCK_TEMPLATES, texts.DOCK_OPERATIONS,
+                    texts.DOCK_SIM]
+    assert all(not window.side_tabs.tabIcon(i).isNull()
+               for i in range(window.side_tabs.count()))
 
 
 def test_create_pocket_shows_path(window: MainWindow) -> None:

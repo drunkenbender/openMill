@@ -1,8 +1,8 @@
 """Reiter „3 Zeichnen“: Werkzeugleiste, Zeichenfläche und Eingabezeile (M2).
 
-Werkzeugleisten: je Gruppe (Linie, Kreis, Bogen, Rechteck, Formen, Ändern,
-Trimmen, Kontur) eine verschiebbare Leiste mit einem Symbol je Befehl. Das
-Hauptfenster setzt sie oben ein, die Fangleiste unten.
+Befehle: je Befehl eine Aktion mit Symbol, gruppiert (Linie, Kreis, Bogen,
+Rechteck, Formen, Ändern, Trimmen, Kontur). Das Hauptfenster verteilt sie auf
+die Reiter des Menübands, die Fangleiste kommt nach unten.
 
 Eingabezeile: Aufforderung des Befehls, Felder X und Y sowie ein freies Feld
 für Punkte (``30,40``, ``@10,0``, ``@50<90``) und Zahlen (Radius, Länge …).
@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
-    QToolBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -55,7 +54,7 @@ class DrawPage(QWidget):
         self.current_spec: ToolSpec | None = None
         self.tool_actions: dict[str, QAction] = {}
 
-        self.toolbars = self._build_toolbars()
+        self.action_groups = self._build_actions()
         input_bar = self._build_input_bar()
 
         layout = QVBoxLayout(self)
@@ -80,11 +79,11 @@ class DrawPage(QWidget):
         self._update_prompt()
 
     # --- Aufbau -------------------------------------------------------------------
-    def _build_toolbars(self) -> list[QToolBar]:
-        """Je Gruppe eine verschiebbare Leiste, jeder Befehl ein eigener Knopf.
+    def _build_actions(self) -> dict[str, list[QAction]]:
+        """Je Befehl eine Aktion mit Symbol, gruppiert (Linie, Kreis, …).
 
-        Das Hauptfenster setzt die Leisten oben ein (wie die Gruppen im
-        alphaCAM-Menüband); man kann sie verschieben, abdocken und ausblenden.
+        Das Hauptfenster verteilt sie auf die Reiter des Menübands
+        (Geometrie, Bearbeiten).
         """
         self.tool_group = QActionGroup(self)
         self.tool_group.setExclusive(True)
@@ -95,13 +94,9 @@ class DrawPage(QWidget):
         self.select_action.setToolTip(texts.TOOL_SELECT + " (Esc)")
         self.select_action.triggered.connect(self._select_triggered)
         self.tool_group.addAction(self.select_action)
-        bars: list[QToolBar] = []
+        groups: dict[str, list[QAction]] = {}
         for group in GROUPS:
-            bar = QToolBar(texts.BAR_TITLES.get(group, group), self)
-            bar.setObjectName(f"bar_{texts.BAR_KEYS.get(group, group)}")
-            if group == texts.GROUP_LINE:
-                bar.addAction(self.select_action)
-                bar.addSeparator()
+            actions: list[QAction] = []
             for spec in (s for s in TOOLS if s.group == group):
                 action = QAction(icon(spec.key), short_label(spec.key, spec.title), self)
                 action.setObjectName(f"tool_{spec.key}")
@@ -111,26 +106,21 @@ class DrawPage(QWidget):
                     action.setCheckable(True)
                     self.tool_group.addAction(action)
                 action.triggered.connect(lambda _=False, k=spec.key: self.start_tool(k))
-                bar.addAction(action)
+                actions.append(action)
                 self.tool_actions[spec.key] = action
-            if group == texts.GROUP_CONTOUR:
-                bar.addSeparator()
-                self.keep_originals = QAction(icon("keep_originals"), texts.KEEP_ORIGINALS_SHORT,
-                                              self)
-                self.keep_originals.setObjectName("keep_originals")
-                self.keep_originals.setCheckable(True)
-                self.keep_originals.setToolTip(texts.KEEP_ORIGINALS_TIP)
-                bar.addAction(self.keep_originals)
-                self.corner_radius = QDoubleSpinBox()
-                self.corner_radius.setObjectName("corner_radius")
-                self.corner_radius.setPrefix("R ")
-                self.corner_radius.setSuffix(" mm")
-                self.corner_radius.setRange(0.0, 1000.0)
-                self.corner_radius.setDecimals(2)
-                self.corner_radius.setToolTip(texts.CORNER_RADIUS_TIP)
-                bar.addWidget(self.corner_radius)
-            bars.append(bar)
-        return bars
+            groups[group] = actions
+        self.keep_originals = QAction(icon("keep_originals"), texts.KEEP_ORIGINALS_SHORT, self)
+        self.keep_originals.setObjectName("keep_originals")
+        self.keep_originals.setCheckable(True)
+        self.keep_originals.setToolTip(texts.KEEP_ORIGINALS_TIP)
+        self.corner_radius = QDoubleSpinBox()
+        self.corner_radius.setObjectName("corner_radius")
+        self.corner_radius.setPrefix("R ")
+        self.corner_radius.setSuffix(" mm")
+        self.corner_radius.setRange(0.0, 1000.0)
+        self.corner_radius.setDecimals(2)
+        self.corner_radius.setToolTip(texts.CORNER_RADIUS_TIP)
+        return groups
 
     def _select_triggered(self) -> None:
         self.activated.emit()

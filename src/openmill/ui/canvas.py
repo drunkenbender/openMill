@@ -24,6 +24,7 @@ from PySide6.QtGui import (
     QColor,
     QImage,
     QKeyEvent,
+    QLinearGradient,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -71,6 +72,8 @@ COLOR_GRIP = QColor("#2f7df6")
 COLOR_WINDOW = QColor(47, 125, 246, 40)  # Fenster links→rechts (blau)
 COLOR_CROSSING = QColor(90, 180, 90, 40)  # Fenster rechts→links (grün)
 COLOR_SNAP = QColor("#ff5cf0")
+COLOR_HOVER = QColor("#00e5ff")
+"""Element unter dem Mauszeiger (Vorschau, was ein Klick trifft)."""
 COLOR_REL_ZERO = QColor("#ffd54f")
 COLOR_OVERLAY = QColor("#00e676")
 COLOR_STOCK = QColor("#d9a066")
@@ -82,7 +85,7 @@ MAX_POLY_GRIPS = 12
 Griffe: Hunderte Kästchen sähen aus wie lauter einzelne Stücke."""
 SNAP_PX = 10.0
 """Fangradius in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
-MARK_PX = 6.0
+MARK_PX = 7.0
 """Halbe Größe des Fangsymbols."""
 
 
@@ -142,6 +145,10 @@ class Canvas(QWidget):
         self.stock_rect: tuple[Vec2, Vec2] | None = None
         self.toolpaths: list[Toolpath] = []
         """Fräsbahnen zum Anzeigen (M7): Vorschub durchgezogen, Eilgang gestrichelt."""
+        self.hover_id: str | None = None
+        """Element unter dem Mauszeiger, wird sofort andersfarbig gezeigt."""
+        self.gradient = True
+        """Hintergrund mit Farbverlauf (oben heller, unten dunkler)."""
         self.active_op: str | None = None
         """Bahn dieser Bearbeitung hervorheben."""
         """Rohteil (linke untere, rechte obere Ecke) als Rahmen (M6.2)."""
@@ -314,8 +321,10 @@ class Canvas(QWidget):
             delta = pos - self._pan_from
             self.view.pan_pixels(delta.x(), delta.y())
             self._pan_from = pos
-        self.cursor_world = self.snap_point(self._world(pos))
+        raw = self._world(pos)
+        self.cursor_world = self.snap_point(raw)
         self.cursor_moved.emit(self.cursor_world)
+        self._update_hover(raw)
         if self._grip is not None:
             self._grip_preview = self._moved_by_grip(self.cursor_world)
         elif self._press_at is not None and _dist(pos, self._press_at) > DRAG_PX:
@@ -345,7 +354,16 @@ class Canvas(QWidget):
 
     def leaveEvent(self, event: object) -> None:  # Qt-Methodenname
         self.cursor_world = None
+        self.hover_id = None
         self.update()
+
+    def _update_hover(self, raw: Vec2) -> None:
+        """Element unter dem Mauszeiger merken (nicht beim Verschieben/Ziehen)."""
+        if self._pan_from is not None or self._band_to is not None or self._grip is not None:
+            self.hover_id = None
+            return
+        hit = pick(self.doc.selectable_entities(), raw, self.pick_tolerance())
+        self.hover_id = hit.id if hit is not None else None
 
     def _right_click(self) -> None:
         if self.tool is None:
@@ -422,7 +440,7 @@ class Canvas(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # Qt-Methodenname
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), self.bg_color)
+        self._paint_bg(p)
         self._paint_grid(p)
         self._paint_background(p)
         self._paint_stock(p)
@@ -435,6 +453,17 @@ class Canvas(QWidget):
         self._paint_band(p)
         self._paint_snap(p)
         p.end()
+
+    def _paint_bg(self, p: QPainter) -> None:
+        if not self.gradient:
+            p.fillRect(self.rect(), self.bg_color)
+            return
+        grad = QLinearGradient(0.0, 0.0, 0.0, float(self.height()))
+        grad.setColorAt(0.0, self.bg_color.lighter(150) if self.bg_color.lightness() < 150
+                        else self.bg_color)
+        grad.setColorAt(1.0, self.bg_color if self.bg_color.lightness() < 150
+                        else self.bg_color.darker(118))
+        p.fillRect(self.rect(), grad)
 
     def _paint_grid(self, p: QPainter) -> None:
         step = grid_step(self.view.scale)
@@ -495,14 +524,17 @@ class Canvas(QWidget):
         normal_pen = QPen(self._entity, 1.4)
         cons_pen = QPen(COLOR_CONSTRUCTION, 1.2, Qt.PenStyle.DashLine)
         sel_pen = QPen(COLOR_SELECTED, 2.2)
+        hover_pen = QPen(COLOR_HOVER, 2.6)
         hidden = self._grip[0] if self._grip and self._grip_preview else None
         grip_list: list[Vec2] = []
         for e in self.doc.visible_entities():
             if e.id == hidden:
                 continue
             if e.id in self.selected:
-                p.setPen(sel_pen)
+                p.setPen(hover_pen if e.id == self.hover_id else sel_pen)
                 grip_list.extend(visible_grips(e))
+            elif e.id == self.hover_id:
+                p.setPen(hover_pen)
             else:
                 p.setPen(cons_pen if e.layer in construction else normal_pen)
             p.drawPath(self._path(e))

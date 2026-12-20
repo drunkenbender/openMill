@@ -6,21 +6,21 @@ Shadowboard (Werkzeugtafel), das passt, ohne Alarm an der Maschine.
 ## Am PC
 
 - [ ] OpenMill installiert (Windows: `OpenMill-Setup.exe`, Mint: `.deb`) und startet.
-- [ ] Reiter **Projekt**: Rohteilgröße und Material stimmen, Nullpunkt
+- [ ] Reiter **Projekt → Maschine & Rohteil**: Rohteilgröße und Material stimmen, Nullpunkt
       wie an der Maschine (Vorgabe: oben links, Z0 = Oberseite).
 - [ ] **Maschine bearbeiten**: Verfahrwege, Höchstdrehzahl, max. Vorschub und
       Eilgang eingetragen (gelbe Warnung unten ist weg).
-- [ ] **Fräsen → Werkzeuge**: T1/T2 = Werkzeuge im Magazin, Durchmesser
+- [ ] **NC-Pfade → Werkzeug definieren**: T1/T2 = Werkzeuge im Magazin, Durchmesser
       nachgemessen, **Korrektur (D)** wie an der Maschine (Referenz: T1 D10, T2 D6).
-- [ ] Foto des Werkzeugs → Reiter **Bild** → aufs Werkzeug klicken (Farbe) oder
+- [ ] Foto des Werkzeugs → Reiter **Projekt → Bild einfügen / Vektorisieren** → aufs Werkzeug klicken (Farbe) oder
       Schwellwert → Kontur übernehmen.
-- [ ] **Ändern**: Kontur mit Offset +1 mm aufweiten, Griffmulden (Kreise)
+- [ ] **Bearbeiten**: Kontur mit Offset +1 mm aufweiten, Griffmulden (Kreise)
       mit „Vereinigen“ anfügen.
-- [ ] **Fräsen → Vorlagen**: Kontur anklicken, „Tasche D10 + D06 T..“ doppelklicken
+- [ ] **NC-Pfade → Vorlagen**: Kontur anklicken, „Tasche D10 + D06 T..“ doppelklicken
       (T01 Tasche mit Aufmaß 0,5, T02 Kontur innen zum Schlichten).
-- [ ] **Simulation**: „Bis Ende“, Ergebnis sieht richtig aus; Prüfungen
+- [ ] **Projektmanager → Simulation** (links unten): „Bis Ende“, Ergebnis sieht richtig aus; Prüfungen
       gelesen (Eilgang durch Material darf nicht vorkommen).
-- [ ] **G-Code**: speichern (`.anc`), mit dem alphaCAM-Programm
+- [ ] **Projekt → G-Code speichern**: (`.anc`), mit dem alphaCAM-Programm
       vergleichen (Aufbau Kopf/Werkzeugwechsel/Ende gleich).
 
 ## An der Maschine

@@ -1,18 +1,29 @@
-"""0.9.2: Menüband mit Reitern wie in alphaCAM (aus Eriks Video), alle Befehle mit Symbol."""
+"""0.9.3: Menüband nach Eriks Liste (Datei, Projekt, Bearbeiten, Ansicht, Geometrie, NC-Pfade)."""
 
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QToolBar
+from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from openmill.core.construct import rectangle
 from openmill.core.vec import Vec2
 from openmill.ui import texts
-from openmill.ui.icons import ICONS, icon
-from openmill.ui.main_window import DRAW_TAB, GCODE_TAB, PROJECT_TAB, TOOLS_TAB, MainWindow
+from openmill.ui.icons import ICONS, icon, is_dark
+from openmill.ui.main_window import (
+    BACKSTAGE_TAB,
+    DRAW_TAB,
+    GCODE_TAB,
+    PROJECT_TAB,
+    SIM_TAB,
+    TOOLS_TAB,
+    VECTORIZE_TAB,
+    MainWindow,
+)
+from openmill.ui.ribbon import BUTTON_MIN_W, ICON
 from openmill.ui.snap_bar import ORDER
 from openmill.ui.tools.catalog import TOOLS
 
@@ -28,11 +39,12 @@ def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
     yield w
 
 
-def test_every_command_has_a_visible_button_with_icon(window: MainWindow) -> None:
+def test_every_command_is_in_the_ribbon_with_icon(window: MainWindow) -> None:
+    shown = window.ribbon.all_actions()
     for spec in TOOLS:
         action = window.draw_page.tool_actions[spec.key]
         assert not action.icon().isNull(), spec.key
-        assert any(action in bar.actions() for bar in window.toolbars), spec.key
+        assert action in shown, spec.key
     for name in ORDER:
         assert not window.draw_page.snap_bar.actions_by_name[name].icon().isNull(), name
 
@@ -42,31 +54,47 @@ def test_icon_files_exist() -> None:
         assert not icon(key).isNull(), key
 
 
-def test_ribbon_tabs_and_named_groups(window: MainWindow) -> None:
+def test_ribbon_tabs_like_eriks_list(window: MainWindow) -> None:
     r = window.ribbon
     assert [r.tabText(i) for i in range(r.count())] == [
-        texts.RIBBON_PROJECT, texts.RIBBON_IMAGE, texts.RIBBON_DRAW, texts.RIBBON_MODIFY,
-        texts.RIBBON_MILL, texts.RIBBON_VIEW, texts.RIBBON_SIM, texts.RIBBON_GCODE]
-    names = [bar.objectName() for bar in window.toolbars]
+        texts.RIBBON_FILE, texts.RIBBON_PROJECT, texts.RIBBON_EDIT, texts.RIBBON_VIEW,
+        texts.RIBBON_GEOMETRY, texts.RIBBON_NC]
+    names = [g.objectName() for g in r.all_groups()]
     assert len(names) == len(set(names)) and all(names)
+    assert all(g.label.text() for g in r.all_groups())  # jede Gruppe hat eine Überschrift
     assert window.toolBarArea(window.draw_page.snap_bar) == Qt.ToolBarArea.BottomToolBarArea
-    assert len(window.findChildren(QToolBar)) >= 10
     assert window.tabs.tabBar().isHidden()
+    for b in r.big_buttons():
+        assert b.iconSize().width() == ICON
+        assert b.sizeHint().width() >= BUTTON_MIN_W
+        assert b.width() >= b.fontMetrics().horizontalAdvance(b.text())  # nichts abgekürzt
 
 
 def test_ribbon_switches_page(window: MainWindow) -> None:
     r = window.ribbon
-    r.setCurrentIndex(r.index_of("project"))
+    window.nc_actions["machine"].trigger()
     assert window.tabs.currentIndex() == PROJECT_TAB
-    r.setCurrentIndex(r.index_of("mill"))
-    assert window.tabs.currentIndex() == DRAW_TAB
-    assert window.side_tabs.currentWidget() is window.templates_panel
+    assert r.currentIndex() == r.index_of("project")
+    r.setCurrentIndex(r.index_of("nc"))
     window.nc_actions["tools"].trigger()
     assert window.tabs.currentIndex() == TOOLS_TAB
     window.nc_actions["tools"].trigger()
     assert window.tabs.currentIndex() == DRAW_TAB
+    window.nc_actions["vectorize"].trigger()
+    assert window.tabs.currentIndex() == VECTORIZE_TAB
+    r.tabBarClicked.emit(r.index_of("geometry"))
+    assert window.tabs.currentIndex() == DRAW_TAB
     window.tabs.setCurrentIndex(GCODE_TAB)  # z. B. aus einem Programmteil
-    assert r.currentIndex() == r.index_of("gcode")
+    assert r.currentIndex() == r.index_of("project")
+
+
+def test_variants_button_shows_last_used(window: MainWindow) -> None:
+    group = next(g for g in window.ribbon.all_groups() if g.objectName() == "grp_circles")
+    button = group.buttons[0]
+    assert button.menu() is not None and len(button.menu().actions()) == 6
+    window.draw_page.tool_actions["circle_3p"].trigger()
+    assert button.defaultAction() is window.draw_page.tool_actions["circle_3p"]
+    window.draw_page.escape()
 
 
 def test_toolbar_button_starts_tool_and_switches_to_drawing(window: MainWindow) -> None:
@@ -95,10 +123,10 @@ def test_union_button_with_selection_works_at_once(window: MainWindow) -> None:
 def test_text_under_icons_can_be_switched_off(window: MainWindow) -> None:
     window.text_under_action.setChecked(False)
     assert all(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
-               for b in window.toolbars)
+               for b in window.ribbon.big_buttons())
     window.text_under_action.setChecked(True)
-    assert window.draw_page.toolbars[0].toolButtonStyle() == \
-        Qt.ToolButtonStyle.ToolButtonTextUnderIcon
+    assert all(b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon
+               for b in window.ribbon.big_buttons())
 
 
 def test_reset_toolbars_shows_hidden_bar(window: MainWindow) -> None:
@@ -118,9 +146,85 @@ def test_pocket_button_uses_drawing_selection(window: MainWindow) -> None:
     assert window.project.operations[0].type == "pocket"
 
 
-def test_background_color_is_saved(window: MainWindow) -> None:
+def test_background_color_and_gradient_are_saved(window: MainWindow) -> None:
     window.set_background_color("#1f3d1f")
     assert window.canvas.bg_color.name() == "#1f3d1f"
     assert window._settings.value("view/background") == "#1f3d1f"
     window.set_background_color("#ffffff")  # hell: Linien werden dunkel
     assert window.canvas._entity.lightness() < 100
+    assert window.gradient_action.isChecked()
+    window.gradient_action.trigger()  # ausschalten
+    assert not window.canvas.gradient
+    assert str(window._settings.value("view/gradient")).lower() == "false"
+
+
+def test_status_bar_snap_buttons_follow_snap_bar(window: MainWindow) -> None:
+    snaps = window.draw_page.snap_bar.actions_by_name
+    window.status_buttons["ortho"].setChecked(True)
+    assert snaps["ortho"].isChecked()
+    snaps["grid"].setChecked(True)
+    assert window.status_buttons["grid"].isChecked()
+
+
+def test_simulation_lives_in_side_panel(window: MainWindow) -> None:
+    window.nc_actions["simulation"].trigger()
+    assert window.side_tabs.currentWidget() is window.sim_side
+    assert window.tabs.currentIndex() == SIM_TAB
+    assert window.simulation_page.panel.isVisibleTo(window)
+    window.side_tabs.setCurrentIndex(0)  # Ebenen → zurück zur Zeichnung
+    assert window.tabs.currentIndex() == DRAW_TAB
+
+
+def test_simulation_transparency_slider(window: MainWindow) -> None:
+    page = window.simulation_page
+    page.alpha["stock"].setValue(100)
+    assert page.view.alpha["stock"] == 0.0
+
+
+def test_icons_turn_light_in_dark_theme(qtbot: QtBot) -> None:
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    old = app.palette()
+
+    def black_pixels(key: str) -> int:
+        img = icon(key).pixmap(32, 32).toImage()
+        cols = [QColor.fromRgba(img.pixel(x, y)) for x in range(32) for y in range(32)]
+        return sum(1 for c in cols if c.alpha() > 200 and c.lightness() < 30)
+
+    try:
+        assert not is_dark()
+        assert black_pixels("zoom_in") > 20  # schwarze Linien
+        pal = QPalette(old)
+        pal.setColor(QPalette.ColorRole.Window, QColor("#202124"))
+        app.setPalette(pal)
+        assert is_dark()
+        assert black_pixels("zoom_in") == 0  # Linien sind jetzt hell
+    finally:
+        app.setPalette(old)
+
+
+def test_backstage_page_and_back(window: MainWindow) -> None:
+    r = window.ribbon
+    r.setCurrentIndex(r.index_of("file"))
+    assert window.tabs.currentIndex() == BACKSTAGE_TAB
+    assert window.dock_side.isHidden()
+    window.backstage.back_requested.emit()
+    assert window.tabs.currentIndex() == DRAW_TAB
+    assert not window.dock_side.isHidden()
+    assert r.currentIndex() == r.index_of("project")
+
+
+def test_hover_highlights_entity_under_cursor(window: MainWindow, qtbot: QtBot) -> None:
+    doc = window.project.document
+    sq = rectangle(Vec2(0, 0), Vec2(100, 100), window.draw_page.layer_id)
+    doc.add(sq)
+    canvas = window.canvas
+    canvas.zoom_all()
+    window.draw_page.tool_actions["line_2p"].trigger()  # Befehl aktiv
+    x, y = canvas.view.to_screen(Vec2(50, 0))
+    qtbot.mouseMove(canvas, pos=QPoint(round(x), round(y)))
+    assert canvas.hover_id == sq.id
+    x, y = canvas.view.to_screen(Vec2(50, 50))
+    qtbot.mouseMove(canvas, pos=QPoint(round(x), round(y)))
+    assert canvas.hover_id is None
+    window.draw_page.escape()
