@@ -130,7 +130,8 @@ Ab 0.9.4 (Eriks Video vom 22.12.2026):
 
 * **Erst der Befehl, dann die Auswahl** wie in alphaCAM: Verschieben, Drehen …
   ohne Auswahl anklicken, dann Elemente anklicken, **rechte Maustaste** beendet
-  die Auswahl. Die rechte Maustaste beendet auch Zeichenbefehle.
+  die Auswahl. Ab 0.9.5 bleibt der Befehl danach aktiv (wie alphaCAM), bis
+  Esc oder die rechte Maustaste ohne gewählte Elemente ihn beendet.
 * Kreise haben Fangpunkte: Endpunkt oben (und die Quadranten), Mitte unten.
 * Rechts das **Eigenschaften**-Feld zum Eintippen (Ebene, Koordinaten,
   Durchmesser, Länge, Winkel; Rückgängig mit Strg+Z).

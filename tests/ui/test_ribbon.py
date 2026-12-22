@@ -118,6 +118,10 @@ def test_union_button_with_selection_works_at_once(window: MainWindow) -> None:
     window.canvas.set_selection({a.id, b.id})
     window.draw_page.tool_actions["union"].trigger()
     assert len(doc.entities) == 1
+    # Erik (22.12.): Befehl bleibt aktiv für die nächsten Elemente
+    assert window.canvas.tool is not None
+    assert window.draw_page.tool_actions["union"].isChecked()
+    window.draw_page.escape()
     assert window.draw_page.select_action.isChecked()
 
 

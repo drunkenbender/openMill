@@ -208,6 +208,11 @@ def test_move_command_first_then_pick_and_right_click(qtbot: QtBot, window: Main
     type_line(qtbot, window, "30,0")
     moved = doc.find("k")
     assert isinstance(moved, Circle) and moved.center.almost_equal(Vec2(30, 0))
+    # Erik (22.12.): Verschieben bleibt aktiv, bis Esc oder Rechtsklick ohne Auswahl
+    assert "rechte Maustaste" in window.draw_page.prompt_label.text()
+    assert canvas.selected == set()
+    qtbot.mouseClick(canvas, Qt.MouseButton.RightButton, pos=screen(window, 50, 50))
+    assert window.draw_page.select_action.isChecked()
 
 
 def test_small_hand_jitter_still_selects(qtbot: QtBot, window: MainWindow) -> None:

@@ -64,6 +64,7 @@ class DrawPage(QWidget):
 
         self.canvas.tool_state_changed.connect(self._update_prompt)
         self.canvas.tool_finished.connect(self.select_mode)
+        self.canvas.tool_done.connect(self._repeat)
         self.canvas.text_typed.connect(self._typed_on_canvas)
         self.canvas.message.connect(self.message)
         self.canvas.rel_zero_picked.connect(self._rel_zero_picked)
@@ -218,7 +219,8 @@ class DrawPage(QWidget):
         if isinstance(tool, InstantTool):  # z. B. Verbinden, boolesch mit Auswahl
             tool.execute()
             self.canvas.update()
-            self.select_mode()
+            self.current_spec = spec
+            self._repeat()
             return
         self.current_spec = spec
         self.tool_actions[spec.key].setChecked(True)
@@ -303,7 +305,24 @@ class DrawPage(QWidget):
 
     def _finish_if_done(self) -> None:
         if self.canvas.tool is not None and getattr(self.canvas.tool, "done", False):
+            self._repeat()
+
+    def _repeat(self) -> None:
+        """Befehl wurde ausgeführt: gleich wieder bereit (Erik, 22.12.).
+
+        Wie in alphaCAM bleibt der letzte Befehl aktiv, bis Esc oder die rechte
+        Maustaste (ohne gewählte Elemente) ihn beendet. Befehle, die eine
+        Auswahl brauchen, sammeln wieder Elemente.
+        """
+        spec = self.current_spec
+        if spec is None:
             self.select_mode()
+            return
+        if spec.needs_selection:
+            self.canvas.set_selection(set())
+            self._gather(spec)
+        else:
+            self._run(spec)
 
     def _typed_on_canvas(self, text: str) -> None:
         self.input.setFocus()

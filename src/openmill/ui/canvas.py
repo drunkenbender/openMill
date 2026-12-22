@@ -104,6 +104,8 @@ class Canvas(QWidget):
     """Der Befehl hat einen Wert bekommen oder verloren (Aufforderung neu lesen)."""
     tool_finished = Signal()
     """Der Befehl wurde mit Esc bzw. rechter Taste ganz beendet."""
+    tool_done = Signal()
+    """Der Befehl wurde einmal ausgeführt (z. B. Verschieben) – er bleibt aktiv."""
     rel_zero_picked = Signal(object)
     """Neuer relativer Nullpunkt wurde angeklickt (Vec2)."""
     text_typed = Signal(str)
@@ -315,7 +317,7 @@ class Canvas(QWidget):
             self.tool.click(world)
             self.tool_state_changed.emit()
             if getattr(self.tool, "done", False):
-                self.tool_finished.emit()  # z. B. Verschieben: einmal ausgeführt, fertig
+                self.tool_done.emit()  # z. B. Verschieben: einmal ausgeführt
             self.update()
             return
         self._grip = self._grip_at(pos)
