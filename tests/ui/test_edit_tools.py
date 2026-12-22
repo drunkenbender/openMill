@@ -192,3 +192,33 @@ def test_boolean_accepts_closed_chain_of_lines() -> None:
     assert area(result) == pytest.approx(175)
     doc.undo()
     assert len(doc.entities) == 5
+
+
+def test_gather_then_move_like_alphacam() -> None:
+    """Erst Befehl, dann Elemente anklicken, rechte Maustaste schließt die Auswahl ab."""
+    from openmill.ui.tools.base import GatherTool
+
+    doc = two_lines()
+    chosen: set[str] = set()
+    started: list[bool] = []
+    ctx = ToolContext(doc=doc, layer="L1", pick_tol=1.0)
+    gather = GatherTool(ctx, "Verschieben", lambda: chosen,
+                        lambda i: chosen.symmetric_difference_update({i}),
+                        lambda: started.append(True))
+    assert not gather.back()  # nichts gewählt: Abbruch
+    gather.click(Vec2(5, 0.2))
+    assert chosen == {"h"}
+    gather.click(Vec2(5, 0.2))  # nochmal: wieder abgewählt
+    assert chosen == set()
+    gather.click(Vec2(0.2, 5))
+    assert "1 gewählt" in gather.prompt()
+    assert gather.back() and started == [True]
+
+
+def test_right_click_ends_line_after_kept_point() -> None:
+    doc = Document()
+    tool, _ = make("line_2p", doc)
+    tool.enter_text("0,0")
+    tool.enter_text("10,0")  # Linie fertig, Endpunkt bleibt stehen
+    assert len(doc.entities) == 1
+    assert not tool.back()  # rechte Maustaste: Befehl beenden, nicht nur Punkt zurück

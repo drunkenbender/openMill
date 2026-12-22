@@ -108,7 +108,10 @@ def test_materials(tmp_path: Path) -> None:
 def test_machine_file(tmp_path: Path) -> None:
     m = load_machine(default_data_dir() / "machines" / "haas.json")
     assert m.id == "haas"
-    assert "Höchstdrehzahl" in m.missing() and "Verfahrweg X" in m.missing()
+    # AL1290 der Werkstatt (Eriks cncGraF-Einstellungen); Drehzahl noch offen
+    assert m.name.startswith("HAASE AL1290") and m.travel_x == (0, 1270)
+    assert m.travel_z == (-124, 0) and m.max_feed == 6000
+    assert m.missing() == ["Höchstdrehzahl"]
     filled = replace(m, travel_x=(0, 1000), travel_y=(0, 500), travel_z=(-300, 0),
                      max_rpm=24000, max_feed=15000, rapid_feed=30000)
     assert filled.missing() == []
@@ -163,3 +166,22 @@ def test_untouched_old_defaults_are_updated(tmp_path: Path) -> None:
     assert t1["offset_number"] == 10 and t1["coolant"] == "flood"
     assert t2["offset_number"] == 2 and t2["name"] == "eigener Name"  # geändert → bleibt
     assert haas["postprocessor"] == "haas_alphacam.j2"
+
+
+def test_placeholder_machine_and_materials_are_updated(tmp_path: Path) -> None:
+    """Bis 0.9.3 kopierte Platzhalter werden ersetzt, selbst eingetragene Werte bleiben."""
+    from openmill.cam.datafiles import LEGACY_FILES
+
+    for key, olds in LEGACY_FILES.items():
+        target = tmp_path / key
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(olds[0]), "utf-8")
+    own = tmp_path / "machines" / "eigene.json"
+    ensure_user_data(tmp_path)
+    assert load_machine(tmp_path / "machines" / "haas.json").max_feed == 6000
+    assert "Schaumstoff" in load_materials(tmp_path / "materials.json")[0].name
+    assert not own.exists()
+    changed = dict(LEGACY_FILES["machines/haas.json"][0], max_feed=5000)
+    (tmp_path / "machines" / "haas.json").write_text(json.dumps(changed), "utf-8")
+    ensure_user_data(tmp_path)
+    assert load_machine(tmp_path / "machines" / "haas.json").max_feed == 5000

@@ -53,8 +53,12 @@ PICK_PX = 10.0
 """Fangradius beim Anklicken in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
 GRIP_PX = 4.0
 """Halbe Kantenlänge eines Griffs in Pixeln."""
-DRAG_PX = 4.0
-"""Ab so vielen Pixeln Mausweg wird aus einem Klick ein Auswahlfenster."""
+DRAG_PX = 8.0
+"""Ab so vielen Pixeln Mausweg wird aus einem Klick ein Auswahlfenster.
+
+Erik (Video 22.12.): Ein Klick auf eine Kontur brauchte manchmal zwei Klicks –
+eine kleine Handbewegung machte aus dem Klick ein (leeres) Auswahlfenster.
+Deshalb großzügig; ein Fenster, das nichts trifft, wirkt außerdem wie ein Klick."""
 ZOOM_STEP = 1.25
 """Zoomfaktor je Mausrad-Raste."""
 
@@ -250,6 +254,8 @@ class Canvas(QWidget):
 
     def _snapping(self) -> bool:
         """Gefangen wird beim Zeichnen, beim Ziehen eines Griffs und beim Nullpunkt-Setzen."""
+        if self.tool is not None and self.tool.expects() == "pick":
+            return False  # Element anklicken: kein Fangen, sonst trifft man das falsche
         return self.snap_source is not None and (
             self.tool is not None or self._grip is not None or self.picking_rel_zero
         )
@@ -343,7 +349,8 @@ class Canvas(QWidget):
         if self._grip is not None:
             self._finish_grip(self.snap_point(self._world(pos)))
         elif self._band_to is not None and self._press_at is not None:
-            self._finish_band(self._press_at, pos, shift)
+            if not self._finish_band(self._press_at, pos, shift):
+                self._click_select(self._world(self._press_at), shift)
         elif self._press_at is not None:
             self._click_select(self._world(pos), shift)
         self._press_at = None
@@ -397,15 +404,19 @@ class Canvas(QWidget):
             self.selected = {hit.id}
         self.selection_changed.emit()
 
-    def _finish_band(self, start: QPointF, end: QPointF, shift: bool) -> None:
+    def _finish_band(self, start: QPointF, end: QPointF, shift: bool) -> bool:
+        """Auswahlfenster auswerten; False = es hat nichts getroffen."""
         # Links → rechts: nur ganz innen. Rechts → links: alles, was berührt wird.
         crossing = end.x() < start.x()
         ids = set(
             select_in_box(self.doc.selectable_entities(), self._world(start), self._world(end),
                           crossing)
         )
+        if not ids:
+            return False
         self.selected = (self.selected | ids) if shift else ids
         self.selection_changed.emit()
+        return True
 
     # --- Griffe ----------------------------------------------------------------------
     def _grip_at(self, pos: QPointF) -> tuple[str, int] | None:

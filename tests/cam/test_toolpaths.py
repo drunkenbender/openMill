@@ -1,5 +1,6 @@
 """M7: Kontur, Tasche, Anfahren, Haftstellen, Helix, Reihenfolge."""
 
+import itertools
 import math
 from dataclasses import replace
 
@@ -250,3 +251,21 @@ def test_compute_operation_and_signature() -> None:
     assert signature(op, doc, T6, STOCK) != tp.signature
     gone = compute_operation(replace(op, geometry=("x",)), doc, T6, STOCK)
     assert gone.motions() == [] and gone.warnings
+
+
+def test_circle_pocket_links_are_straight() -> None:
+    """Erik (Video 22.12.): Kreistasche hatte eine Zickzack-Verbindungslinie."""
+    from openmill.core.entities import Circle
+
+    doc = Document()
+    doc.add(Circle("e", doc.layers[0].id, Vec2(100, 100), 40))
+    t10 = Tool(id="T01", number=1, diameter=10.0, flute_length=30.0, max_stepdown=20.0)
+    tp = compute_operation(pocket(), doc, t10, STOCK)
+    moves = tp.motions()
+    ends = [(b.x, b.y) for a, b in itertools.pairwise(moves)
+            if isinstance(b, Linear) and b.z == -6 and math.hypot(b.x - a.x, b.y - a.y) > 2]
+    # alle Verbindungen liegen auf einem Strahl vom Mittelpunkt
+    angles = {round(math.degrees(math.atan2(y - 100, x - 100))) for x, y in ends}
+    assert len(angles) <= 2, angles
+    first = next(m for m in tp.motions() if isinstance(m, ArcXY))
+    assert math.hypot(first.x - 100, first.y - 100) < 3.5  # Helix in der Mitte

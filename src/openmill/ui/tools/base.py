@@ -8,7 +8,11 @@ es an das Dokument (ein Undo-Schritt).
 Bedienung, für alle Befehle gleich:
 
 * **Esc** bricht den Befehl ab.
-* **Rechte Maustaste** nimmt den letzten Wert zurück (ohne Wert: Abbruch).
+* **Rechte Maustaste** nimmt den letzten Wert zurück; ist nichts mehr
+  offen (z. B. nach einem fertigen Kreis), beendet sie den Befehl.
+* Befehle, die Elemente brauchen (Verschieben, Drehen …), lassen sich wie in
+  alphaCAM **zuerst** wählen: dann die Elemente anklicken und mit der rechten
+  Maustaste (oder Enter) die Auswahl abschließen (:class:`GatherTool`).
 * Zwischen den Klicks zeigt eine **Gummiband-Vorschau** das Ergebnis.
 
 Diese Datei importiert bewusst kein Qt: Die Befehle lassen sich so ohne
@@ -191,6 +195,8 @@ class StepTool(Tool):
         self.done = False
         """Wird True, wenn ein Befehl mit ``finish_after`` ausgeführt wurde."""
         self.values: Values = []
+        self._kept = 0
+        """So viele Werte sind vom letzten Element stehen geblieben (z. B. Linienende)."""
 
     # --- Zustand -------------------------------------------------------------
     @property
@@ -259,13 +265,17 @@ class StepTool(Tool):
             self.ctx.message(str(exc))
 
     def back(self) -> bool:
-        if not self.values:
+        # Nur stehen gebliebene Werte (oder keine): rechte Maustaste beendet den Befehl
+        if len(self.values) <= self._kept:
+            self.values = []
+            self._kept = 0
             return False
         self.values.pop()
         return True
 
     def cancel(self) -> None:
         self.values.clear()
+        self._kept = 0
 
     # --- Vorschau ------------------------------------------------------------
     def _cursor_value(self, cursor: Vec2) -> Any:
@@ -311,6 +321,7 @@ class StepTool(Tool):
             self.values = []
             return
         self.values = self.keep(self.values, created) if self.keep else []
+        self._kept = len(self.values)
 
 
 class PolylineTool(Tool):
@@ -381,6 +392,54 @@ class PolylineTool(Tool):
         pts = [*self.points, cursor]
         verts = tuple((p, 0.0) for p in pts)
         return [Polyline("vorschau", self.ctx.layer, verts, False)]
+
+
+class GatherTool(Tool):
+    """Elemente für einen Befehl einsammeln (alphaCAM: erst Befehl, dann Auswahl).
+
+    Jeder Klick nimmt ein Element dazu (nochmal klicken: wieder weg). Rechte
+    Maustaste oder Enter schließt die Auswahl ab und startet den eigentlichen
+    Befehl über ``done``.
+    """
+
+    def __init__(self, ctx: ToolContext, title: str, chosen: Callable[[], set[str]],
+                 toggle: Callable[[str], None], done: Callable[[], None]) -> None:
+        super().__init__(ctx)
+        self.title = title
+        self.chosen = chosen
+        self._toggle = toggle
+        self._done = done
+
+    def prompt(self) -> str:
+        return texts.P_GATHER.format(count=len(self.chosen()))
+
+    def expects(self) -> StepKind:
+        return "pick"
+
+    def click(self, p: Vec2) -> None:
+        hit = pick(self.ctx.doc.selectable_entities(), p, self.ctx.pick_tol)
+        if hit is None:
+            self.ctx.message(texts.ERR_NOTHING_PICKED)
+            return
+        self._toggle(hit.id)
+
+    def enter_text(self, text: str) -> None:
+        if not text.strip():
+            self.finish()
+        else:
+            self.ctx.message(texts.ERR_NEED_PICK)
+
+    def finish(self) -> None:
+        if self.chosen():
+            self._done()
+        else:
+            self.ctx.message(texts.P_GATHER.format(count=0))
+
+    def back(self) -> bool:
+        if not self.chosen():
+            return False  # nichts gewählt: Befehl abbrechen
+        self._done()
+        return True
 
 
 @dataclass(frozen=True, slots=True)

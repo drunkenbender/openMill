@@ -25,7 +25,7 @@ from openmill.io.project_file import Project
 from openmill.ui import texts
 from openmill.ui.data_store import DataStore
 
-STATE_OK, STATE_STALE, STATE_NEW = "ok", "stale", "new"
+STATE_OK, STATE_STALE, STATE_NEW, STATE_MISSING = "ok", "stale", "new", "missing"
 
 
 class OperationsModel(QObject):
@@ -65,10 +65,22 @@ class OperationsModel(QObject):
 
     def cutting(self, tool: Tool) -> CuttingData:
         material = self.store.material(self.project.stock.material) or Material("MDF", 350, 0.3)
-        return compute_cutting(tool, material, self.machine().max_rpm)
+        c = compute_cutting(tool, material, self.machine().max_rpm)
+        limit = self.machine().max_feed
+        if limit > 0 and c.feed_xy > limit:
+            # Erik (Video 22.12.): nicht schneller fahren, als die Maschine kann
+            c = replace(c, feed_xy=float(limit), feed_z=min(c.feed_z, float(limit)))
+        return c
+
+    def missing(self, op: Operation) -> bool:
+        """Alle Konturen der Bearbeitung sind gelöscht (Rückgängig holt sie zurück)."""
+        ids = {e.id for e in self.project.document.entities}
+        return not any(g in ids for g in op.geometry)
 
     def state(self, op: Operation) -> str:
-        """``ok``, ``stale`` (Eingaben geändert) oder ``new`` (nie berechnet)."""
+        """``ok``, ``stale`` (Eingaben geändert), ``new`` (nie berechnet) oder ``missing``."""
+        if self.missing(op):
+            return STATE_MISSING
         path = self.paths.get(op.id)
         tool = self.tool(op)
         if path is None or tool is None:
@@ -192,14 +204,16 @@ class OperationsModel(QObject):
     def compute_stale(self) -> None:
         """Alle veralteten und nie berechneten Bahnen neu berechnen."""
         for op in list(self.ops):
-            if self.state(op) != STATE_OK:
+            if self.state(op) in (STATE_STALE, STATE_NEW):
                 self.compute(op.id)
 
     def program_paths(self) -> list[Toolpath]:
         """Bahnen aller eingeschalteten Bearbeitungen in Listenreihenfolge (für den G-Code)."""
         self.compute_stale()
-        return [self.paths[o.id] for o in self.ops if o.enabled and o.id in self.paths]
+        return [self.paths[o.id] for o in self.ops
+                if o.enabled and o.id in self.paths and not self.missing(o)]
 
     def visible_paths(self) -> list[Toolpath]:
-        """Bahnen zum Anzeigen (eingeschaltete, schon berechnete)."""
-        return [self.paths[o.id] for o in self.ops if o.enabled and o.id in self.paths]
+        """Bahnen zum Anzeigen (eingeschaltete, berechnete, Kontur noch vorhanden)."""
+        return [self.paths[o.id] for o in self.ops
+                if o.enabled and o.id in self.paths and not self.missing(o)]

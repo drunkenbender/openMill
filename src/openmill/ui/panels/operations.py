@@ -21,7 +21,12 @@ from PySide6.QtWidgets import (
 )
 
 from openmill.ui import texts
-from openmill.ui.operations_model import STATE_NEW, STATE_STALE, OperationsModel
+from openmill.ui.operations_model import (
+    STATE_MISSING,
+    STATE_NEW,
+    STATE_STALE,
+    OperationsModel,
+)
 
 ROLE_ID = Qt.ItemDataRole.UserRole
 
@@ -69,9 +74,10 @@ class OperationsPanel(QWidget):
         row.addWidget(auto, 1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(2, 2, 2, 2)
-        layout.addWidget(self.tree, 1)
+        # Erik (Video 22.12.): Reihenfolge-Knöpfe oben, gleich über der Liste
         layout.addLayout(row)
         layout.addWidget(update)
+        layout.addWidget(self.tree, 1)
         model.changed.connect(self.refresh)
         self.refresh()
 
@@ -115,7 +121,8 @@ class OperationsPanel(QWidget):
                 groups[op.tool] = group
             state = self.model.state(op)
             warn = bool(self.model.warnings(op))
-            mark = {STATE_STALE: texts.OP_STATE_STALE, STATE_NEW: texts.OP_STATE_NEW}.get(
+            mark = {STATE_STALE: texts.OP_STATE_STALE, STATE_NEW: texts.OP_STATE_NEW,
+                    STATE_MISSING: texts.OP_STATE_MISSING}.get(
                 state, texts.OP_STATE_WARN if warn else texts.OP_STATE_OK)
             item = QTreeWidgetItem([op.name, mark])
             item.setData(0, ROLE_ID, op.id)

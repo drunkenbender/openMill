@@ -118,3 +118,14 @@ def test_distance_along() -> None:
     assert r.point.almost_equal(Vec2(15, 0)) and r.kind == M.DISTANCE
     r2 = do(Vec2(74, 1), [LINE], M.DISTANCE, distance=15)
     assert r2.point.almost_equal(Vec2(75, 0))
+
+
+def test_circle_end_is_top_and_quadrants() -> None:
+    """Erik (Video 22.12.): F6/F7 fingen am Kreis nichts; jetzt Startpunkt oben wie alphaCAM."""
+    circle = Circle("k", "L1", Vec2(0, 0), 20)
+    top = do(Vec2(2, 18), [circle], M.END)
+    assert top.point.almost_equal(Vec2(0, 20)) and top.kind == M.END
+    right = do(Vec2(19, 2), [circle], M.END)
+    assert right.point.almost_equal(Vec2(20, 0))
+    bottom = do(Vec2(1, -19), [circle], M.MIDDLE)  # Hälfte des Umfangs ab oben
+    assert bottom.point.almost_equal(Vec2(0, -20)) and bottom.kind == M.MIDDLE

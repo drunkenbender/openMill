@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QSettings, QSize, Qt
+from PySide6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QPageLayout, QPainter
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (
@@ -197,15 +197,16 @@ class MainWindow(QMainWindow):
         layers_split.setStretchFactor(0, 3)
         layers_split.setStretchFactor(1, 1)
         sim_scroll = _scrollable(self.simulation_page.panel)
-        # Unten nur Symbole (wie alphaCAM), der Name steht im Tooltip.
-        self.side_tabs.setIconSize(QSize(24, 24))
+        # Unten Symbol und Name (Erik fand „Vorlagen“ ohne Namen nicht).
+        self.side_tabs.setIconSize(QSize(18, 18))
+        self.side_tabs.tabBar().setExpanding(True)
         for widget, key, name in (
             (layers_split, "layers", texts.DOCK_LAYERS),
             (self.templates_panel, "templates", texts.DOCK_TEMPLATES),
             (self.operations_panel, "operations", texts.DOCK_OPERATIONS),
             (sim_scroll, "simulation", texts.DOCK_SIM),
         ):
-            i = self.side_tabs.addTab(widget, icon(key), "")
+            i = self.side_tabs.addTab(widget, icon(key), name)
             self.side_tabs.setTabToolTip(i, name)
             self.side_tabs.tabBar().setTabData(i, name)
         self.sim_side = sim_scroll
@@ -213,12 +214,16 @@ class MainWindow(QMainWindow):
         self.dock_side = self._add_dock(
             texts.DOCK_SIDE, Qt.DockWidgetArea.LeftDockWidgetArea, self.side_tabs
         )
-        self.dock_side.setMinimumWidth(330)
+        self.dock_side.setMinimumWidth(400)
         self.dock_operations = self.dock_layers = self.dock_side
         self.dock_properties = self._add_dock(
             texts.DOCK_PROPERTIES, Qt.DockWidgetArea.RightDockWidgetArea, self.properties_panel
         )
 
+        self._recompute_timer = QTimer(self)
+        self._recompute_timer.setSingleShot(True)
+        self._recompute_timer.setInterval(300)
+        self._recompute_timer.timeout.connect(self._recompute)
         self._build_menus()
         self._build_toolbars()
         self._build_status_bar()
@@ -357,6 +362,20 @@ class MainWindow(QMainWindow):
             self.example_action,
         ], "grp_settings")
 
+        # Geometrie
+        page = r.add_page("geometry", texts.RIBBON_GEOMETRY)
+        page.add_group(texts.RGROUP_SNAPS, [snap["auto"], snap["ortho"], snap["grid"]],
+                       "grp_snaps")
+        page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
+        page.add_group(texts.RGROUP_LINES, g[texts.GROUP_LINE], "grp_lines")
+        page.add_group(texts.RGROUP_ARCS, [Variants(texts.VAR_ARCS, g[texts.GROUP_ARC])],
+                       "grp_arcs")
+        page.add_group(texts.RGROUP_CIRCLES, [Variants(texts.VAR_CIRCLES,
+                                                       g[texts.GROUP_CIRCLE])], "grp_circles")
+        page.add_group(texts.RGROUP_RECTS, [Variants(texts.VAR_RECTS, g[texts.GROUP_RECT])],
+                       "grp_rects")
+        page.add_group(texts.RGROUP_SPECIAL, g[texts.GROUP_SHAPES], "grp_special")
+
         # Bearbeiten
         page = r.add_page("edit", texts.RIBBON_EDIT)
         self.delete_action.setIcon(icon("delete"))
@@ -399,20 +418,6 @@ class MainWindow(QMainWindow):
         pm.setText(texts.ACT_PROJECT_MANAGER)
         pm.setToolTip(texts.ACT_PROJECT_MANAGER_TIP)
         page.add_group(texts.RGROUP_PROJECT_MANAGER, [pm], "grp_pm")
-
-        # Geometrie
-        page = r.add_page("geometry", texts.RIBBON_GEOMETRY)
-        page.add_group(texts.RGROUP_SNAPS, [snap["auto"], snap["ortho"], snap["grid"]],
-                       "grp_snaps")
-        page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
-        page.add_group(texts.RGROUP_LINES, g[texts.GROUP_LINE], "grp_lines")
-        page.add_group(texts.RGROUP_ARCS, [Variants(texts.VAR_ARCS, g[texts.GROUP_ARC])],
-                       "grp_arcs")
-        page.add_group(texts.RGROUP_CIRCLES, [Variants(texts.VAR_CIRCLES,
-                                                       g[texts.GROUP_CIRCLE])], "grp_circles")
-        page.add_group(texts.RGROUP_RECTS, [Variants(texts.VAR_RECTS, g[texts.GROUP_RECT])],
-                       "grp_rects")
-        page.add_group(texts.RGROUP_SPECIAL, g[texts.GROUP_SHAPES], "grp_special")
 
         # NC-Pfade
         page = r.add_page("nc", texts.RIBBON_NC)
@@ -900,8 +905,15 @@ class MainWindow(QMainWindow):
         self.redo_action.setEnabled(doc.can_redo())
         self._selection_changed()
         self.operations_panel.refresh()  # Kontur geändert → Bahn „veraltet“
+        # Erik (Video 22.12.): Bahnen sollen von selbst nachziehen, ohne „Alle neu berechnen“
+        self._recompute_timer.start()
         self._program_changed()
         self._update_title()
+
+    def _recompute(self) -> None:
+        self.ops_model.compute_stale()
+        self._show_toolpaths()
+        self.operations_panel.refresh()
 
     def is_modified(self) -> bool:
         """Wurde die Zeichnung (oder das Hintergrundbild) seit dem Speichern geändert?"""

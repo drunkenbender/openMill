@@ -190,3 +190,32 @@ def test_dxf_import(qtbot: QtBot, window: MainWindow) -> None:
     assert len(window.project.document.entities) == count
     window.undo()  # ganzer Import ist ein Schritt
     assert window.project.document.entities == ()
+
+
+def test_move_command_first_then_pick_and_right_click(qtbot: QtBot, window: MainWindow) -> None:
+    """Erik (Video 22.12.): Verschieben wählen, Kreis anklicken, rechte Maustaste, Basispunkt."""
+    doc = window.project.document
+    doc.add(Circle("k", doc.layers[0].id, Vec2(0, 0), 20))
+    canvas = window.canvas
+    window.draw_page.tool_actions["move"].trigger()
+    assert "rechte Maustaste" in window.draw_page.prompt_label.text()
+    qtbot.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=screen(window, 20, 0))
+    assert canvas.selected == {"k"}
+    qtbot.mouseClick(canvas, Qt.MouseButton.RightButton, pos=screen(window, 50, 50))
+    assert window.draw_page.current_spec is not None
+    assert "Basispunkt" in window.draw_page.prompt_label.text() or canvas.tool is not None
+    type_line(qtbot, window, "0,0")
+    type_line(qtbot, window, "30,0")
+    moved = doc.find("k")
+    assert isinstance(moved, Circle) and moved.center.almost_equal(Vec2(30, 0))
+
+
+def test_small_hand_jitter_still_selects(qtbot: QtBot, window: MainWindow) -> None:
+    doc = window.project.document
+    doc.add(Line("l", doc.layers[0].id, Vec2(-40, 0), Vec2(40, 0)))
+    canvas = window.canvas
+    start = screen(window, 0, 0)
+    qtbot.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+    qtbot.mouseMove(canvas, pos=start + QPoint(6, 3))
+    qtbot.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=start + QPoint(6, 3))
+    assert canvas.selected == {"l"}

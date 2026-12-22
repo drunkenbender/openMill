@@ -101,9 +101,16 @@ class _Cand:
 # ---------------------------------------------------------------------------
 # Kandidaten je Fangart
 # ---------------------------------------------------------------------------
+def _circle_points(c: Circle, n: int) -> list[Vec2]:
+    """n gleich verteilte Punkte, beginnend oben (Start-/Endpunkt wie in alphaCAM)."""
+    return [c.center + Vec2(math.cos(a), math.sin(a)) * c.radius
+            for a in (math.pi / 2 + 2 * math.pi * k / n for k in range(n))]
+
+
 def _ends(e: Entity) -> list[Vec2]:
     if isinstance(e, Circle):
-        return []
+        # Kreis: Start-/Endpunkt oben und die Viertelpunkte (Erik, Video 22.12.)
+        return _circle_points(e, 4)
     segs = segments_of(e)
     pts = [s.start for s in segs]
     pts.append(segs[-1].end)
@@ -227,9 +234,13 @@ def snap(
             for p in _ends(e):
                 add(p, SnapMode.END, e.id)
         if SnapMode.MIDDLE in modes:
-            for s in segs:
-                for p in _division_points(s, n_div):
+            if isinstance(e, Circle):  # Teilung rundherum, ab dem Startpunkt oben
+                for p in _circle_points(e, max(n_div, 2))[1:]:
                     add(p, SnapMode.MIDDLE, e.id)
+            else:
+                for s in segs:
+                    for p in _division_points(s, n_div):
+                        add(p, SnapMode.MIDDLE, e.id)
         if SnapMode.DISTANCE in modes and distance > EPS:
             for s in segs:
                 if s.length() > distance + EPS:

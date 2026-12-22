@@ -151,3 +151,21 @@ def test_operations_saved_in_project(window: MainWindow, tmp_path: Path) -> None
     op = window.ops_model.find(op_id)
     assert op is not None and op.geometry == (sq.id,)
     assert window.ops_model.program_paths()[0].op_id == op_id
+
+
+def test_deleted_contour_hides_path_and_auto_update(window: MainWindow, qtbot: QtBot) -> None:
+    """Erik (Video 22.12.): Kontur gelöscht → Bahn weg; geändert → Bahn zieht von selbst nach."""
+    from openmill.ui.operations_model import STATE_MISSING
+
+    sq = add_square(window, 0, 0, 50)
+    op_id = make_op(window, "pocket", sq)
+    assert window.canvas.toolpaths
+    doc = window.project.document
+    doc.remove([sq.id])
+    qtbot.waitUntil(lambda: not window.canvas.toolpaths, timeout=2000)
+    op = window.ops_model.find(op_id)
+    assert op is not None and window.ops_model.state(op) == STATE_MISSING
+    assert window.ops_model.program_paths() == []
+    doc.undo()
+    qtbot.waitUntil(lambda: bool(window.canvas.toolpaths), timeout=2000)
+    assert window.ops_model.state(op) == STATE_OK

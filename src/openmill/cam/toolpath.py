@@ -227,18 +227,44 @@ def rotate_to(segs: list[Segment], at: float) -> list[Segment]:
 
 
 def nearest_length(segs: list[Segment], p: Vec2, samples: int = 24) -> float:
-    """Länge entlang der Kontur, an der sie ``p`` am nächsten kommt (genähert)."""
-    best, best_d = 0.0, math.inf
+    """Länge entlang der Kontur, an der sie ``p`` am nächsten kommt.
+
+    Erst grob abtasten, dann in den drei besten Abschnitten verfeinern. Ohne
+    Verfeinerung lag der Punkt auf großen Bögen (Kreistaschen) bis zu 15°
+    daneben, und die Verbindungen zwischen den Ringen wurden zu einer
+    Zickzacklinie (Erik, 22.12.).
+    """
+    found: list[tuple[float, float, int, float, float]] = []  # d, t, Segment, Schritt, Basis
     pos = 0.0
-    for s in segs:
+    for i, s in enumerate(segs):
         length = s.length()
         n = max(2, min(samples, int(length / 0.5) + 2))
+        seg_best = (math.inf, 0.0)
         for k in range(n + 1):
             t = length * k / n
             d = s.point_at_length(t).distance_to(p)
-            if d < best_d:
-                best, best_d = pos + t, d
+            if d < seg_best[0]:
+                seg_best = (d, t)
+        found.append((seg_best[0], seg_best[1], i, length / n, pos))
         pos += length
+    if not found:
+        return 0.0
+    found.sort()
+    best_d, best = found[0][0], found[0][4] + found[0][1]
+    for _d, t0, i, step, base in found[:3]:
+        s = segs[i]
+        lo, hi = max(0.0, t0 - step), min(s.length(), t0 + step)
+        for _ in range(40):  # Dreiteilung: der Abstand ist im Abschnitt einbuchtig
+            a = lo + (hi - lo) / 3
+            b = hi - (hi - lo) / 3
+            if s.point_at_length(a).distance_to(p) < s.point_at_length(b).distance_to(p):
+                hi = b
+            else:
+                lo = a
+        t = (lo + hi) / 2
+        d = s.point_at_length(t).distance_to(p)
+        if d < best_d:
+            best_d, best = d, base + t
     return best
 
 

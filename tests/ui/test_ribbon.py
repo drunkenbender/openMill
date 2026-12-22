@@ -57,8 +57,8 @@ def test_icon_files_exist() -> None:
 def test_ribbon_tabs_like_eriks_list(window: MainWindow) -> None:
     r = window.ribbon
     assert [r.tabText(i) for i in range(r.count())] == [
-        texts.RIBBON_FILE, texts.RIBBON_PROJECT, texts.RIBBON_EDIT, texts.RIBBON_VIEW,
-        texts.RIBBON_GEOMETRY, texts.RIBBON_NC]
+        texts.RIBBON_FILE, texts.RIBBON_PROJECT, texts.RIBBON_GEOMETRY, texts.RIBBON_EDIT,
+        texts.RIBBON_VIEW, texts.RIBBON_NC]
     names = [g.objectName() for g in r.all_groups()]
     assert len(names) == len(set(names)) and all(names)
     assert all(g.label.text() for g in r.all_groups())  # jede Gruppe hat eine Überschrift

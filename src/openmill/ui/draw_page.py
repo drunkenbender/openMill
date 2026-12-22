@@ -30,7 +30,7 @@ from openmill.ui import texts
 from openmill.ui.canvas import Canvas
 from openmill.ui.icons import icon, short_label
 from openmill.ui.snap_bar import SnapBar
-from openmill.ui.tools.base import ToolContext, ToolSpec
+from openmill.ui.tools.base import GatherTool, ToolContext, ToolSpec
 from openmill.ui.tools.catalog import GROUPS, TOOLS, tool_by_key
 from openmill.ui.tools.edit_catalog import InstantTool
 
@@ -186,9 +186,28 @@ class DrawPage(QWidget):
         spec = tool_by_key(key)
         self.activated.emit()
         if spec.needs_selection and not self.canvas.selected:
-            self.message.emit(texts.MSG_NEED_SELECTION.format(what=spec.title))
-            self.select_mode()
+            # Wie alphaCAM: erst den Befehl, dann die Elemente anklicken,
+            # rechte Maustaste schließt die Auswahl ab.
+            self._gather(spec)
             return
+        self._run(spec)
+
+    def _gather(self, spec: ToolSpec) -> None:
+        canvas = self.canvas
+
+        def toggle(entity_id: str) -> None:
+            canvas.set_selection(canvas.selected ^ {entity_id})
+            self._update_prompt()
+
+        gather = GatherTool(self.context(), spec.title, lambda: canvas.selected, toggle,
+                            lambda: self._run(spec))
+        self.current_spec = spec
+        self.tool_actions[spec.key].setChecked(True)
+        canvas.set_tool(gather)
+        self._update_prompt()
+
+    def _run(self, spec: ToolSpec) -> None:
+        """Befehl mit der aktuellen Auswahl starten."""
         tool = spec.make(self.context())
         if isinstance(tool, InstantTool):  # z. B. Verbinden, boolesch mit Auswahl
             tool.execute()
@@ -196,8 +215,9 @@ class DrawPage(QWidget):
             self.select_mode()
             return
         self.current_spec = spec
-        self.tool_actions[key].setChecked(True)
+        self.tool_actions[spec.key].setChecked(True)
         self.canvas.set_tool(tool)
+        self._update_prompt()
         self.input.setFocus()
 
     def select_mode(self) -> None:

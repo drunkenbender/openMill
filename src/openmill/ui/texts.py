@@ -258,6 +258,9 @@ SHORTCUTS_DUPLICATE = "Die Taste {key} ist mehrfach belegt: {names}."
 # Bearbeiten (M4)
 MSG_DONE = "{what}: erledigt."
 MSG_NEED_SELECTION = "Bitte zuerst die Elemente auswählen, dann „{what}“ wählen."
+P_GATHER = (
+    "Elemente anklicken ({count} gewählt) – <b>rechte Maustaste</b> oder Enter: Auswahl fertig"
+)
 GROUP_MODIFY = "Ändern"
 GROUP_TRIM = "Trimmen"
 GROUP_CONTOUR = "Kontur"
@@ -503,6 +506,7 @@ OP_TOOL_MISSING = "{id} (fehlt in der Werkzeugbibliothek)"
 OP_STATE_OK = "✓"
 OP_STATE_STALE = "veraltet"
 OP_STATE_NEW = "nicht berechnet"
+OP_STATE_MISSING = "Kontur gelöscht"
 OP_STATE_WARN = "⚠"
 OP_NO_SELECTION = (
     "Keine Bearbeitung gewählt. Konturen im Bild rechts anklicken und "
