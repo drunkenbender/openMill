@@ -739,6 +739,10 @@ OPD_PIC_TOP = "Oberfläche Z 0"
 OPD_PIC_STEPDOWN = "Zustellung"
 OPD_PIC_DEPTH = "Endtiefe"
 SIM_VIEW_TOP = "Draufsicht"
+SIM_VIEW_SOLID = "3D-Simulation"
+SIM_VIEWS = (("Iso", -60.0, 35.0), ("Oben", -90.0, 89.0), ("Vorne", -90.0, 8.0),
+             ("Rechts", 0.0, 8.0))
+"""Ansichtsknöpfe der 3D-Simulation: Text, Drehwinkel, Höhenwinkel."""
 SIM_VIEW_3D = "3D-Ansicht"
 
 # --- 0.9.3: Menüband nach Eriks Liste -------------------------------------------------------

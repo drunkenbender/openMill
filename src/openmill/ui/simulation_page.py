@@ -37,7 +37,6 @@ from PySide6.QtWidgets import (
 
 from openmill.cam.machine import Machine
 from openmill.cam.stock import Stock
-from openmill.cam.toolpath import ArcXY, Linear, Rapid
 from openmill.cam.tools import Tool
 from openmill.core.vec import Vec2
 from openmill.sim.checks import (
@@ -46,7 +45,6 @@ from openmill.sim.checks import (
     CheckWarning,
     check,
     format_duration,
-    move_length,
     runtime,
 )
 from openmill.sim.gcode_reader import Program, parse
@@ -54,6 +52,7 @@ from openmill.sim.heightmap import Simulator
 from openmill.ui import texts
 from openmill.ui.icons import icon
 from openmill.ui.sim_view import SimView
+from openmill.ui.solid_view import SolidSimView, gl_available
 from openmill.ui.view3d import HeightmapView3D
 
 TICK_MS = 40
@@ -95,8 +94,14 @@ class SimulationPage(QWidget):
         self.view3d = HeightmapView3D()
         self.views = QTabWidget()
         self.views.setObjectName("sim_views")
+        # Volumen-Simulation mit OpenGL (wie alphaCAM); ohne OpenGL die einfache Ansicht
+        self.solid: SolidSimView | None = SolidSimView() if gl_available() else None
+        if self.solid is not None:
+            self.views.addTab(self.solid, texts.SIM_VIEW_SOLID)
+            self.solid.failed.connect(self._solid_failed)
         self.views.addTab(self.view, texts.SIM_VIEW_TOP)
-        self.views.addTab(self.view3d, texts.SIM_VIEW_3D)
+        if self.solid is None:
+            self.views.addTab(self.view3d, texts.SIM_VIEW_3D)
         self.views.currentChanged.connect(lambda _i: self._redraw())
         self.source_label = QLabel(texts.SIM_SOURCE_PROJECT)
         self.source_label.setObjectName("sim_source")
@@ -144,6 +149,19 @@ class SimulationPage(QWidget):
         left = QVBoxLayout(self)
         left.setContentsMargins(4, 4, 4, 4)
         left.addWidget(self.views, 1)
+        if self.solid is not None:
+            solid = self.solid
+            # Ansichtsknöpfe für die 3D-Simulation (Maus: drehen/schieben/zoomen)
+            corner = QWidget()
+            views_row = QHBoxLayout(corner)
+            views_row.setContentsMargins(0, 0, 4, 0)
+            for text, az, el in texts.SIM_VIEWS:
+                view_button = QPushButton(text)
+                view_button.setFlat(True)
+                view_button.clicked.connect(
+                    lambda _=False, a=az, e=el: solid.set_view(a, e))
+                views_row.addWidget(view_button)
+            self.views.setCornerWidget(corner)
         left.addWidget(self.position)
         row = QHBoxLayout()
         row.addWidget(self.position_label)
@@ -264,6 +282,9 @@ class SimulationPage(QWidget):
         self.view._fitted = False
         self.view.set_heightmap(self.sim.hm)
         self.view3d.set_heightmap(self.sim.hm)
+        if self.solid is not None:
+            self.solid.set_moves(self.program.moves)
+            self.solid.set_heightmap(self.sim.hm)
         self._seeking = True
         self.position.setRange(0, len(self.program.moves))
         self.position.setValue(len(self.program.moves))
@@ -282,6 +303,9 @@ class SimulationPage(QWidget):
         """Transparenz-Schieber: 0 = deckend, 100 = unsichtbar."""
         self.view.alpha = {k: 1.0 - s.value() / 100.0 for k, s in self.alpha.items()}
         self.view.update()
+        if self.solid is not None:
+            self.solid.alpha = dict(self.view.alpha, paths=self.view.alpha["paths"] * 0.3)
+            self.solid.update()
 
     def mark_stale(self) -> None:
         if self.from_project:
@@ -354,15 +378,32 @@ class SimulationPage(QWidget):
         self.play_button.setText(texts.SIM_PAUSE if on else texts.SIM_START)
         self.play_button.setToolTip(self.play_button.text())
 
+    def _solid_failed(self) -> None:
+        """OpenGL ging doch nicht: einfache 3D-Ansicht statt der Volumensimulation."""
+        if self.solid is None:
+            return
+        self.views.removeTab(self.views.indexOf(self.solid))
+        corner = self.views.cornerWidget()
+        if corner is not None:
+            corner.hide()
+        self.solid.deleteLater()
+        self.solid = None
+        self.views.addTab(self.view3d, texts.SIM_VIEW_3D)
+        self.views.setCurrentWidget(self.view3d)
+        self._redraw()
+
     def show_3d(self) -> None:
         """3D-Ansicht zeigen (Rohteil mit allen Taschen)."""
-        self.views.setCurrentWidget(self.view3d)
+        self.views.setCurrentWidget(self.solid if self.solid is not None else self.view3d)
 
     def _redraw(self) -> None:
         if self.sim is not None:
             self.view.set_heightmap(self.sim.hm)
             if self.views.currentWidget() is self.view3d:
                 self.view3d.set_heightmap(self.sim.hm)
+            if self.solid is not None:
+                self.solid.set_heightmap(self.sim.hm)
+                self.solid.set_tool(self.sim.tool, self.sim.pos)
         self._show_position()
 
     def rewind(self) -> None:
@@ -408,12 +449,7 @@ class SimulationPage(QWidget):
             self.timer.stop()
             self._set_playing(False)
             return
-        budget = self.mm_per_tick()
-        while budget > 0 and not sim.done:
-            m = sim.moves[sim.index]
-            if isinstance(m, (Rapid, Linear, ArcXY)):
-                budget -= max(move_length(sim.pos, m), 0.01) * (0.2 if isinstance(m, Rapid) else 1)
-            sim.step(1)
+        sim.advance(self.mm_per_tick())
         self._redraw()
 
     def _seek(self, value: int) -> None:

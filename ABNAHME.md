@@ -8,8 +8,8 @@ Shadowboard (Werkzeugtafel), das passt, ohne Alarm an der Maschine.
 - [ ] OpenMill installiert (Windows: `OpenMill-Setup.exe`, Mint: `.deb`) und startet.
 - [ ] Reiter **Projekt → Maschine & Rohteil**: Rohteilgröße und Material stimmen, Nullpunkt
       wie an der Maschine (Vorgabe: oben links, Z0 = Oberseite).
-- [ ] **Maschine bearbeiten**: Verfahrwege, Höchstdrehzahl, max. Vorschub und
-      Eilgang eingetragen (gelbe Warnung unten ist weg).
+- [ ] **Maschine bearbeiten**: AL1290 ist vorgegeben (1270 × 925 × 124 mm, 6000 mm/min);
+      Höchstdrehzahl der Spindel noch eintragen (dann ist die gelbe Warnung unten weg).
 - [ ] **NC-Pfade → Werkzeug definieren**: T1/T2 = Werkzeuge im Magazin, Durchmesser
       nachgemessen, **Korrektur (D)** wie an der Maschine (Referenz: T1 D10, T2 D6).
 - [ ] Foto des Werkzeugs → Reiter **Projekt → Bild einfügen / Vektorisieren** → aufs Werkzeug klicken (Farbe) oder
@@ -18,8 +18,9 @@ Shadowboard (Werkzeugtafel), das passt, ohne Alarm an der Maschine.
       mit „Vereinigen“ anfügen.
 - [ ] **NC-Pfade → Vorlagen**: Kontur anklicken, „Tasche D10 + D06 T..“ doppelklicken
       (T01 Tasche mit Aufmaß 0,5, T02 Kontur innen zum Schlichten).
-- [ ] **Projektmanager → Simulation** (links unten): „Bis Ende“, Ergebnis sieht richtig aus; Prüfungen
-      gelesen (Eilgang durch Material darf nicht vorkommen).
+- [ ] **Projektmanager → Simulation** (links unten): Start, in der **3D-Simulation** zusehen
+      (Werkzeug mit Halter, Farbe je Werkzeug, mit der Maus drehen); „Bis Ende“, Ergebnis
+      sieht richtig aus; Prüfungen gelesen (Eilgang durch Material darf nicht vorkommen).
 - [ ] **Projekt → G-Code speichern**: (`.anc`), mit dem alphaCAM-Programm
       vergleichen (Aufbau Kopf/Werkzeugwechsel/Ende gleich).
 

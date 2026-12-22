@@ -100,8 +100,8 @@ Zeichnung ist rückgängig machbar.
 
 ## Aufbau des Fensters (ab 0.9.3, nach Eriks Liste)
 
-Oben ein **Menüband** mit den Reitern **Datei**, **Projekt**, **Bearbeiten**,
-**Ansicht**, **Geometrie** und **NC-Pfade**. Große Symbole (32 px) mit dem
+Oben ein **Menüband** mit den Reitern **Datei**, **Projekt**, **Geometrie**,
+**Bearbeiten**, **Ansicht** und **NC-Pfade** (ab 0.9.4 Geometrie vor Bearbeiten). Große Symbole (32 px) mit dem
 Namen darunter, in Gruppen mit Überschrift. Kreise, Bögen und Rechtecke sind
 je ein großer Knopf mit Pfeil (Klick = zuletzt benutzte Variante). Links neben
 den Reitern stehen immer Neu, Öffnen, Speichern, Rückgängig und Wiederholen.
@@ -110,9 +110,9 @@ den Reitern stehen immer Neu, Öffnen, Speichern, Rückgängig und Wiederholen.
 |---|---|
 | Datei | eigene Seite: Neu, Öffnen, Speichern, Speichern unter, Drucken, Druckvorschau, Info, Zuletzt verwendet (anheftbar, Vorschau beim Darüberfahren), Hilfe, Optionen, Beenden |
 | Projekt | Datei (Einfügen, DXF), NC (anzeigen, laden, speichern), Bild (einfügen, vektorisieren), Maschine (Maschine & Rohteil, 3D-Ansicht), Einstellungen |
+| Geometrie | Fangfunktionen (mit relativem Nullpunkt), Auswahl, Linien, Bögen, Kreise, Rechteck, Spezielle 2D-Geometrien |
 | Bearbeiten | Bearbeiten, Verschieben/Kopieren, Bruch/Verbinden, Geometrie-Erzeugung (boolesche Operationen) |
 | Ansicht | Aktuelle Ansicht (Zoom), Bildschirm (3D), Anzeige-Optionen (Hintergrund, Farbverlauf, Beschriftung), Projektmanager |
-| Geometrie | Fangfunktionen, Auswahl, Linien, Bögen, Kreise, Rechteck, Spezielle 2D-Geometrien |
 | NC-Pfade | Werkzeug, Bearbeitungen (Vorlagen, Schruppen/Schlichten, Taschen- und Inselfräsen, ändern), Fräsbahnen, Ausgabe |
 
 Die Symbole sind schwarz gezeichnet und werden im dunklen Windows-Design beim
@@ -124,6 +124,27 @@ Links der **Projektmanager** auf allen Reitern; unten umschalten zwischen
 Toleranz, Transparenz für Rohteil, Bahnen und Werkzeug, Laufzeit, Prüfungen).
 Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
+Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
+
+Ab 0.9.4 (Eriks Video vom 22.12.2026):
+
+* **Erst der Befehl, dann die Auswahl** wie in alphaCAM: Verschieben, Drehen …
+  ohne Auswahl anklicken, dann Elemente anklicken, **rechte Maustaste** beendet
+  die Auswahl. Die rechte Maustaste beendet auch Zeichenbefehle.
+* Kreise haben Fangpunkte: Endpunkt oben (und die Quadranten), Mitte unten.
+* Rechts das **Eigenschaften**-Feld zum Eintippen (Ebene, Koordinaten,
+  Durchmesser, Länge, Winkel; Rückgängig mit Strg+Z).
+* Werkzeugbibliothek mit Knopf **„Fertig – zurück zur Zeichnung“**.
+* Neue Bearbeitungen und Vorlagen fräsen im **Gegenlauf**.
+* Bahnen rechnen nach jeder Änderung von selbst nach; ist die Kontur gelöscht,
+  verschwindet die Bahn (Bearbeitung „Kontur gelöscht“).
+* **3D-Simulation mit OpenGL**: Rohteil als Körper in voller Auflösung,
+  Werkzeug mit Schneide, Schaft und Halter, gefräste Flächen in der Farbe des
+  Werkzeugs (T1 cyan, T2 orange, T3 magenta, T4 gelb), drehen/schieben/zoomen,
+  Ansichten Iso/Oben/Vorne/Rechts, gleichmäßig langsames Abspielen. Ohne
+  OpenGL 3.3 erscheint die einfache 3D-Ansicht (`OPENMILL_NO_GL=1` erzwingt sie).
+* Maschine **HAASE AL1290 Profi** eingetragen (Verfahrweg 1270 × 925 × 124 mm,
+  6000 mm/min); Vorschübe werden auf den Maschinenwert begrenzt.
 
 ## Zeichnen (Reiter „Geometrie“ und „Bearbeiten“)
 

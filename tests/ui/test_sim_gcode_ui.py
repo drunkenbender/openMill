@@ -143,6 +143,10 @@ def test_3d_view_shows_pocket(window: MainWindow) -> None:
     add_pocket(window)
     window.nc_actions["view3d"].trigger()
     page = window.simulation_page
+    if page.solid is not None:  # mit OpenGL: Volumensimulation
+        assert page.views.currentWidget() is page.solid
+        assert page.solid.hm is not None
+        return
     assert page.views.currentWidget() is page.view3d
     hm = page.view3d.hm
     assert hm is not None and float(hm.z.min()) < hm.top - 1  # Tasche ist tiefer
