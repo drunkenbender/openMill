@@ -14,6 +14,7 @@ Aufbau des Benutzerordners::
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -79,6 +80,17 @@ LEGACY_FILES: dict[str, list[dict[str, Any]]] = {
     ]}],
 }
 """Ganze Inhalte früherer Vorgabedateien: unverändert gebliebene werden ersetzt."""
+
+LEGACY_HASHES: dict[str, list[str]] = {
+    # bis 0.9.3: Vorlagen im Gleichlauf (Erik will Gegenlauf, Video 22.12.)
+    "templates.json": ["1751ef0bdf8944b56d3fdef3413d546b9743149f8aa335e1aa98c86dac995941"],
+}
+"""Wie :data:`LEGACY_FILES`, aber als SHA-256 des JSON-Inhalts (für große Dateien)."""
+
+
+def json_hash(data: Any) -> str:
+    """Prüfsumme eines JSON-Inhalts (unabhängig von Formatierung und Reihenfolge)."""
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _update_untouched(default: Path, target: Path, src: Path) -> None:

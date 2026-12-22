@@ -67,7 +67,8 @@ def test_ribbon_tabs_like_eriks_list(window: MainWindow) -> None:
     for b in r.big_buttons():
         assert b.iconSize().width() == ICON
         assert b.sizeHint().width() >= BUTTON_MIN_W
-        assert b.width() >= b.fontMetrics().horizontalAdvance(b.text())  # nichts abgekürzt
+        widest = max(b.fontMetrics().horizontalAdvance(t) for t in b.text().split("\n"))
+        assert b.width() >= widest  # nichts abgekürzt
 
 
 def test_ribbon_switches_page(window: MainWindow) -> None:

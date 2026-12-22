@@ -154,9 +154,10 @@ P_CORNER_2 = "Gegenüberliegende Ecke angeben"
 P_WIDTH = "Breite (X) eingeben"
 P_HEIGHT = "Höhe (Y) eingeben"
 P_CORNER_RADIUS = "Eckenradius eingeben"
-P_SLOT_C1 = "Mittelpunkt der ersten Rundung angeben"
-P_SLOT_C2 = "Mittelpunkt der zweiten Rundung angeben"
-P_SLOT_WIDTH = "Breite des Langlochs eingeben oder Punkt am Rand klicken"
+P_SLOT_C1 = "Anfang: Mitte der ersten Rundung anklicken (oder X,Y eintippen)"
+P_SLOT_C2 = ("Ende: Mitte der zweiten Rundung anklicken – oder Länge Mitte bis Mitte "
+             "eintippen, z. B. @100<0 (F3 = gerade)")
+P_SLOT_WIDTH = "Breite eintippen (z. B. 25) – oder auf den gewünschten Rand klicken"
 P_SIDES = "Anzahl der Ecken eingeben"
 P_POLY_CORNER = "Eckpunkt angeben"
 
@@ -183,6 +184,8 @@ LAYER_COL_TIPS = (
 )
 
 # Eigenschaften-Panel
+PAGE_DONE = "Fertig – zurück zur Zeichnung"
+PAGE_DONE_TIP = "Geänderte Werte werden vorher gespeichert."
 PROP_NONE = "Nichts ausgewählt."
 PROP_MANY = "{count} Elemente ausgewählt."
 PROP_TYPE = {"Line": "Linie", "Arc": "Bogen", "Circle": "Kreis", "Polyline": "Polylinie"}
@@ -201,6 +204,19 @@ PROP_POINTS = "Punkte"
 PROP_CLOSED = "geschlossen"
 PROP_OPEN = "offen"
 PROP_SIZE = "Größe"
+PROP_START_X = "Anfang X"
+PROP_START_Y = "Anfang Y"
+PROP_END_X = "Ende X"
+PROP_END_Y = "Ende Y"
+PROP_ANGLE = "Winkel °"
+PROP_CENTER_X = "Mitte X"
+PROP_CENTER_Y = "Mitte Y"
+PROP_DIAMETER = "Durchmesser"
+PROP_START_ANGLE = "Startwinkel °"
+PROP_END_ANGLE = "Endwinkel °"
+PROP_POS_X = "Lage X (links)"
+PROP_POS_Y = "Lage Y (unten)"
+PROP_HINT = "Werte eintippen und Enter drücken – Rückgängig geht mit Strg+Z."
 MSG_GRIP_IMPOSSIBLE = "Diese Form ist so nicht möglich."
 
 # Fangen (M3)
@@ -233,16 +249,27 @@ SNAP_TIPS = {
     "on_entity": "Beliebiger Punkt auf einem Element",
     "distance": "Punkt im eingestellten Abstand vom Ende eines Elements",
 }
-SNAP_DIVISIONS = "Teilung"
-SNAP_DISTANCE = "Abstand"
-REL_ZERO_SET = "Nullpunkt setzen"
-REL_ZERO_SET_TIP = "Nächster Klick setzt den relativen Nullpunkt (Bezug für @-Eingaben)"
-REL_ZERO_LOCK = "Nullpunkt sperren"
+SNAP_DIVISIONS = "Mitte teilen in"
+SNAP_DIVISIONS_TIP = (
+    "Gehört zum Fang „Mitte“ (F7): 2 = Mittelpunkt, 3 = Drittelpunkte, 4 = Viertelpunkte …")
+SNAP_DISTANCE = "Abstand auf Element"
+SNAP_DISTANCE_TIP = (
+    "Gehört zum Fang „Abstand“: fängt den Punkt, der so weit vom nächsten Endpunkt\n"
+    "des Elements entfernt liegt (z. B. Bohrung 10 mm von der Ecke).")
+REL_ZERO_SET = "Rel. Nullpunkt\nsetzen"
+REL_ZERO_SET_TIP = (
+    "Hilfs-Nullpunkt zum Zeichnen: Nächster Klick legt ihn fest.\n"
+    "Eingaben mit @ (z. B. @10,0) zählen dann ab diesem Punkt.\n"
+    "Hat nichts mit dem Nullpunkt der Maschine oder des Werkstücks zu tun.")
+REL_ZERO_LOCK = "Rel. Nullpunkt\nfesthalten"
 REL_ZERO_LOCK_TIP = (
     "Gesperrt: @-Eingaben beziehen sich immer auf den relativen Nullpunkt. "
     "Offen: auf den letzten Punkt."
 )
 MSG_REL_ZERO = "Relativer Nullpunkt: {x} | {y}"
+INPUT_CAPTION = "<b>Eingabe:</b>"
+INPUT_PLACEHOLDER_POINT = "Punkt: 30,40  oder  @10,0  oder  @50<90 – dann Enter"
+INPUT_PLACEHOLDER_NUMBER = "Zahl hier eintippen (z. B. 5) – dann Enter"
 P_REL_ZERO = "Punkt für den relativen Nullpunkt anklicken"
 
 # Tastenbelegung

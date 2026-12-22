@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -147,23 +146,30 @@ class DrawPage(QWidget):
         self.input.setObjectName("command_input")
         self.input.setMinimumWidth(170)
         self.input.setToolTip(texts.INPUT_LINE_TIP)
-        self.input.setPlaceholderText("30,40   @10,0   @50<90")
+        self.input.setPlaceholderText(texts.INPUT_PLACEHOLDER_POINT)
+        # deutlich sichtbar: dicker Rahmen, gelb hinterlegt, wenn eine Zahl erwartet wird
+        self.input.setStyleSheet(
+            "QLineEdit#command_input { border: 2px solid #1e88e5; border-radius: 3px;"
+            " padding: 3px; font-size: 11pt; }"
+            "QLineEdit#command_input[wants=\"true\"] { background: #fff59d; color: black;"
+            " border-color: #f57c00; }")
+        self.input.setMinimumHeight(30)
         ok = QPushButton(texts.INPUT_OK)
         ok.clicked.connect(self.submit)
         self.input.returnPressed.connect(self.submit)
         self.x_edit.returnPressed.connect(self.submit_xy)
         self.y_edit.returnPressed.connect(self.submit_xy)
         row.addWidget(self.prompt_label, 1)
+        row.addWidget(QLabel(texts.INPUT_CAPTION))
+        row.addWidget(self.input, 2)
+        row.addWidget(ok)
+        row.addSpacing(12)
         row.addWidget(QLabel(texts.INPUT_X))
         row.addWidget(self.x_edit)
         row.addWidget(QLabel(texts.INPUT_Y))
         row.addWidget(self.y_edit)
-        row.addWidget(self.input, 1)
-        row.addWidget(ok)
-        for action in (self.snap_bar.rel_zero_action, self.snap_bar.rel_lock_action):
-            button = QToolButton()
-            button.setDefaultAction(action)
-            row.addWidget(button)
+        # Die Nullpunkt-Knöpfe sitzen jetzt im Reiter Geometrie (Fangfunktionen),
+        # beschriftet und mit Erklärung (Erik verstand sie in der Eingabezeile nicht).
         return bar
 
     # --- Befehle ------------------------------------------------------------------
@@ -310,6 +316,17 @@ class DrawPage(QWidget):
         else:
             tool.ctx.pick_tol = self.canvas.pick_tolerance()
             self.prompt_label.setText(f"<b>{tool.title}</b>: {tool.prompt()}")
+        # Erik (Video 22.12.): man sah nicht, wo der Eckenradius einzugeben ist.
+        # Wartet der Befehl auf eine Zahl oder einen Text, leuchtet das Eingabefeld.
+        kind = tool.expects() if tool is not None else None
+        wants_typing = kind == "number"
+        self.input.setProperty("wants", wants_typing)
+        self.input.setPlaceholderText(
+            texts.INPUT_PLACEHOLDER_NUMBER if wants_typing else texts.INPUT_PLACEHOLDER_POINT)
+        self.input.style().unpolish(self.input)
+        self.input.style().polish(self.input)
+        if wants_typing and self.isVisible():
+            self.input.setFocus()
 
     def last_point(self) -> Vec2 | None:
         """Letzter Punkt des aktiven Befehls (für Abstand/Winkel in der Statuszeile)."""

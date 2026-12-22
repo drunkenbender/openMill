@@ -123,6 +123,8 @@ ICONS: dict[str, str] = {
     "exit": "openmill/exit",
     "recent": "openmill/recent",
     "pin": "openmill/pin",
+    "rel_zero": "openmill/rel_zero",
+    "rel_lock": "openmill/rel_lock",
     "settings": "openmill/settings",
     "sim_play": "openmill/sim_play",
     "sim_pause": "openmill/sim_pause",

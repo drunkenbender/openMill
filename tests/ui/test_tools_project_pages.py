@@ -142,3 +142,17 @@ def test_tool_outline(kind: str) -> None:
     assert max(abs(x) for x, _ in pts) == pytest.approx(4.0)
     assert max(y for _, y in pts) == pytest.approx(60.0)
     assert min(y for _, y in pts) == pytest.approx(0.0)
+
+
+def test_tools_page_has_done_button(window: MainWindow) -> None:
+    """Erik (Video 22.12.): „Wie komme ich hier raus?“ – Fertig-Knopf oben rechts."""
+    from PySide6.QtWidgets import QPushButton
+
+    from openmill.ui.main_window import DRAW_TAB, TOOLS_TAB
+
+    window.show_tools()
+    assert window.tabs.currentIndex() == TOOLS_TAB
+    done = window.tabs.currentWidget().findChild(QPushButton, "page_done")
+    assert done is not None and done.isVisible()
+    done.click()
+    assert window.tabs.currentIndex() == DRAW_TAB

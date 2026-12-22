@@ -116,6 +116,7 @@ class OperationsModel(QObject):
         op = Operation(
             id=new_id(), name=self.next_name(kind), type=kind, tool=tool,
             geometry=tuple(geometry), depth=depth,
+            direction="conventional",  # Erik (Video 22.12.): Gegenlauf als Vorgabe
             stepdown=min(abs(depth), self.store.tools[tool].max_stepdown)
             if tool in self.store.tools else abs(depth),
         )

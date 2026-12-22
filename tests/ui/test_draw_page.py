@@ -219,3 +219,30 @@ def test_small_hand_jitter_still_selects(qtbot: QtBot, window: MainWindow) -> No
     qtbot.mouseMove(canvas, pos=start + QPoint(6, 3))
     qtbot.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=start + QPoint(6, 3))
     assert canvas.selected == {"l"}
+
+
+def test_properties_panel_edits(qtbot: QtBot, window: MainWindow) -> None:
+    """Erik (Video 22.12.): Eigenschaften-Feld war tot – jetzt Werte eintippen."""
+    from openmill.ui import texts
+
+    doc = window.project.document
+    doc.add(Circle("k", doc.layers[0].id, Vec2(0, 0), 20))
+    window.canvas.set_selection({"k"})
+    panel = window.properties_panel
+    panel.set_value(texts.PROP_DIAMETER, 50)
+    k = doc.find("k")
+    assert isinstance(k, Circle) and abs(k.radius - 25) < 1e-9
+    panel.set_value(texts.PROP_CENTER_X, 10)
+    k = doc.find("k")
+    assert isinstance(k, Circle) and k.center.almost_equal(Vec2(10, 0))
+    doc.undo()
+    k = doc.find("k")
+    assert isinstance(k, Circle) and k.center.almost_equal(Vec2(0, 0))
+    doc.add(Line("l", doc.layers[0].id, Vec2(0, 0), Vec2(10, 0)))
+    window.canvas.set_selection({"l"})
+    panel.set_value(texts.PROP_LENGTH, 30)
+    line = doc.find("l")
+    assert isinstance(line, Line) and line.p2.almost_equal(Vec2(30, 0))
+    if len(doc.layers) > 1:
+        panel.layer_combo.activated.emit(1)
+        assert doc.find("l").layer == doc.layers[1].id

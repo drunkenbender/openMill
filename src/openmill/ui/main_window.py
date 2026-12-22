@@ -18,6 +18,7 @@ Rückgängig/Wiederholen.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -28,10 +29,12 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QDockWidget,
     QFileDialog,
+    QHBoxLayout,
     QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
+    QPushButton,
     QScrollArea,
     QSplitter,
     QTabWidget,
@@ -112,9 +115,38 @@ def _scrollable(page: QWidget) -> QScrollArea:
     return area
 
 
+class DonePage(QWidget):
+    """Seite mit Leiste oben: „Fertig – zurück zur Zeichnung“.
+
+    Erik (Video 22.12.): aus der Werkzeugbibliothek fand er nicht mehr heraus.
+    """
+
+    def __init__(self, inner: QWidget, title: str, done: Callable[[], None]) -> None:
+        super().__init__()
+        self.inner = inner
+        bar = QHBoxLayout()
+        bar.setContentsMargins(8, 6, 8, 0)
+        caption = QLabel(f"<b style='font-size:13pt'>{title}</b>")
+        self.done_button = QPushButton(icon("exit"), texts.PAGE_DONE)
+        self.done_button.setObjectName("page_done")
+        self.done_button.setToolTip(texts.PAGE_DONE_TIP)
+        self.done_button.setMinimumHeight(34)
+        self.done_button.setStyleSheet("QPushButton { font-weight: bold; padding: 4px 14px; }")
+        self.done_button.clicked.connect(done)
+        bar.addWidget(caption)
+        bar.addStretch(1)
+        bar.addWidget(self.done_button)
+        col = QVBoxLayout(self)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.addLayout(bar)
+        col.addWidget(inner, 1)
+
+
 def page_widget(tabs: QTabWidget, index: int) -> QWidget | None:
-    """Seite ohne die Scroll-Hülle."""
+    """Seite ohne Fertig-Leiste und Scroll-Hülle."""
     widget = tabs.widget(index)
+    if isinstance(widget, DonePage):
+        widget = widget.inner
     return widget.widget() if isinstance(widget, QScrollArea) else widget
 
 
@@ -165,7 +197,9 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(True)
         for page, title in (
             (self.project_page, texts.PAGE_PROJECT), (self.vectorize_page, texts.PAGE_IMAGE),
-            (self.draw_page, texts.PAGE_DRAW), (_scrollable(self.tools_page), texts.PAGE_TOOLS),
+            (self.draw_page, texts.PAGE_DRAW),
+            (DonePage(_scrollable(self.tools_page), texts.PAGE_TOOLS, self._tools_done),
+             texts.PAGE_TOOLS),
             (_scrollable(self.simulation_page), texts.PAGE_SIM),
             (self.gcode_page, texts.PAGE_GCODE),
         ):
@@ -200,6 +234,8 @@ class MainWindow(QMainWindow):
         # Unten Symbol und Name (Erik fand „Vorlagen“ ohne Namen nicht).
         self.side_tabs.setIconSize(QSize(18, 18))
         self.side_tabs.tabBar().setExpanding(True)
+        self.side_tabs.tabBar().setUsesScrollButtons(False)
+        self.side_tabs.setStyleSheet("QTabBar::tab { padding: 4px 5px; }")
         for widget, key, name in (
             (layers_split, "layers", texts.DOCK_LAYERS),
             (self.templates_panel, "templates", texts.DOCK_TEMPLATES),
@@ -214,7 +250,7 @@ class MainWindow(QMainWindow):
         self.dock_side = self._add_dock(
             texts.DOCK_SIDE, Qt.DockWidgetArea.LeftDockWidgetArea, self.side_tabs
         )
-        self.dock_side.setMinimumWidth(400)
+        self.dock_side.setMinimumWidth(430)
         self.dock_operations = self.dock_layers = self.dock_side
         self.dock_properties = self._add_dock(
             texts.DOCK_PROPERTIES, Qt.DockWidgetArea.RightDockWidgetArea, self.properties_panel
@@ -364,8 +400,9 @@ class MainWindow(QMainWindow):
 
         # Geometrie
         page = r.add_page("geometry", texts.RIBBON_GEOMETRY)
-        page.add_group(texts.RGROUP_SNAPS, [snap["auto"], snap["ortho"], snap["grid"]],
-                       "grp_snaps")
+        page.add_group(texts.RGROUP_SNAPS, [snap["auto"], snap["ortho"], snap["grid"],
+                                            dp.snap_bar.rel_zero_action,
+                                            dp.snap_bar.rel_lock_action], "grp_snaps")
         page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
         page.add_group(texts.RGROUP_LINES, g[texts.GROUP_LINE], "grp_lines")
         page.add_group(texts.RGROUP_ARCS, [Variants(texts.VAR_ARCS, g[texts.GROUP_ARC])],
@@ -543,6 +580,12 @@ class MainWindow(QMainWindow):
         """Werkzeugbibliothek zeigen (nochmal klicken: zurück zur Zeichnung)."""
         self.tabs.setCurrentIndex(DRAW_TAB if self.tabs.currentIndex() == TOOLS_TAB
                                   else TOOLS_TAB)
+
+    def _tools_done(self) -> None:
+        """Werkzeugbibliothek verlassen; Änderungen am Werkzeug vorher speichern."""
+        if self.tools_page.dirty and not self.tools_page.save():
+            return
+        self.tabs.setCurrentIndex(DRAW_TAB)
 
     def show_simulation(self) -> None:
         """Simulation links im Projektmanager öffnen (rechnet, falls veraltet)."""
@@ -1063,6 +1106,7 @@ class MainWindow(QMainWindow):
         self.project_page.set_project(project)
         self.tools_page.set_material(project.stock.material)
         self.ops_model.set_project(project)
+        self._recompute_timer.start()  # Bahnen des geladenen Projekts gleich anzeigen
         self._show_stock()
         self._show_machine_warning()
         self._extra_modified = False
