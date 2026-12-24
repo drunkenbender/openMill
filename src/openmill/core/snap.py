@@ -6,8 +6,8 @@ Belegung wie in alphaCAM (Tasten in der Oberfläche, M3.2):
 F2    Auto                End-, Mittel-, Zentrums- und Schnittpunkte
 F3    Ortho               nur waagerecht oder senkrecht zum letzten Punkt
 F5    Raster              auf das Raster
-F6    Endpunkt            Anfang und Ende jedes Teilstücks
-F7    Mitte               Mitte (bzw. n-tel-Punkte) jedes Teilstücks
+F6    Endpunkt            Anfang oder Ende des berührten Teilstücks
+F7    Mitte               Mitte (bzw. n-tel-Punkte) des berührten Teilstücks
 F8    Zentrum             Mittelpunkt von Kreisen und Bögen
 F9    Schnittpunkt        Schnittpunkte zweier Elemente
 F10   Tangente            Berührpunkt vom letzten Punkt an Kreis/Bogen
@@ -17,7 +17,9 @@ F12   Parallel            Richtung parallel zu einer Linie
 
 Der Fangradius wird in Bildschirmpixeln angegeben (Standard 10 px) und mit
 dem Zoom (``scale`` = Pixel pro mm) in Millimeter umgerechnet. Liegen mehrere
-Treffer im Fangradius, gewinnt der nächste. Markante Punkte haben Vorrang vor
+Treffer im Fangradius, gewinnt der nächste. Endpunkt, Mitte und Zentrum
+greifen schon, wenn der Zeiger den Vektor irgendwo berührt (Erik, 24.12.).
+Markante Punkte haben Vorrang vor
 „Auf Element“ und „Parallel“; das Raster greift nur, wenn sonst nichts passt.
 """
 
@@ -93,9 +95,12 @@ PARALLEL_DEG = 3.0
 @dataclass(frozen=True, slots=True)
 class _Cand:
     dist: float
+    """Wie weit der Zeiger vom Element bzw. Punkt weg ist (muss im Fangradius liegen)."""
     point: Vec2
     kind: SnapMode
     entity_id: str | None
+    rank: float
+    """Rangfolge unter markanten Punkten: Abstand Zeiger → Punkt."""
 
 
 # ---------------------------------------------------------------------------
@@ -107,19 +112,61 @@ def _circle_points(c: Circle, n: int) -> list[Vec2]:
             for a in (math.pi / 2 + 2 * math.pi * k / n for k in range(n))]
 
 
-def _ends(e: Entity) -> list[Vec2]:
-    if isinstance(e, Circle):
-        # Kreis: Start-/Endpunkt oben und die Viertelpunkte (Erik, Video 22.12.)
-        return _circle_points(e, 4)
-    segs = segments_of(e)
-    pts = [s.start for s in segs]
-    pts.append(segs[-1].end)
-    return pts
-
-
-def _division_points(s: Segment, n: int) -> list[Vec2]:
+def _length_along(s: Segment, p: Vec2) -> float:
+    """Wo liegt der Punkt des Stücks, der ``p`` am nächsten ist, entlang des Stücks?"""
     total = s.length()
-    return [s.point_at_length(total * k / n) for k in range(1, n)]
+    if total < EPS:
+        return 0.0
+    if not s.is_arc:
+        d = s.end - s.start
+        t = (p - s.start).dot(d) / d.dot(d)
+        return max(0.0, min(1.0, t)) * total
+    c = s.center
+    if p.distance_to(c) < EPS:
+        return total / 2
+    a0 = math.atan2(s.start.y - c.y, s.start.x - c.x)
+    a = math.atan2(p.y - c.y, p.x - c.x)
+    delta = (a - a0) % (2 * math.pi) if s.sweep_rad > 0 else (a0 - a) % (2 * math.pi)
+    along = delta * s.radius
+    if along <= total:
+        return along
+    # außerhalb des Bogens: zum näheren Ende
+    return total if p.distance_to(s.end) < p.distance_to(s.start) else 0.0
+
+
+def _touch_points(e: Entity, cursor: Vec2, reach: float, n_div: int,
+                  modes: SnapMode) -> list[tuple[Vec2, SnapMode, float]]:
+    """Endpunkt und Mitte des Elements, das der Zeiger berührt (Erik, 24.12.).
+
+    Der Zeiger muss nur irgendwo auf dem Vektor liegen. Gefangen wird der
+    Endpunkt (bzw. Teilungspunkt), der entlang des Vektors am nächsten liegt.
+    Ein Vollkreis hat nur einen Start-/Endpunkt: ganz oben.
+    Rückgabe: (Punkt, Fangart, Abstand Zeiger → Vektor).
+    """
+    out: list[tuple[Vec2, SnapMode, float]] = []
+    if isinstance(e, Circle):
+        touch = abs(cursor.distance_to(e.center) - e.radius)
+        if touch > reach:
+            return out
+        pts = _circle_points(e, n_div)
+        if SnapMode.END in modes:
+            out.append((pts[0], SnapMode.END, touch))
+        if SnapMode.MIDDLE in modes:
+            mid = min(pts[1:], key=cursor.distance_to)
+            out.append((mid, SnapMode.MIDDLE, touch))
+        return out
+    for s in segments_of(e):
+        touch = s.distance_to(cursor)
+        total = s.length()
+        if touch > reach or total < EPS:
+            continue
+        along = _length_along(s, cursor)
+        if SnapMode.END in modes:
+            out.append((s.start if along <= total / 2 else s.end, SnapMode.END, touch))
+        if SnapMode.MIDDLE in modes:
+            k = min(n_div - 1, max(1, round(along / total * n_div)))
+            out.append((s.point_at_length(total * k / n_div), SnapMode.MIDDLE, touch))
+    return out
 
 
 def _centers(e: Entity) -> list[tuple[Vec2, Segment]]:
@@ -194,6 +241,37 @@ def _near(e: Entity, p: Vec2, reach: float) -> bool:
     return lo.x - reach <= p.x <= hi.x + reach and lo.y - reach <= p.y <= hi.y + reach
 
 
+def connected_ids(start_id: str, entities: Iterable[Entity], tol: float = 1e-3) -> set[str]:
+    """Alle Elemente, die über gemeinsame Endpunkte mit ``start_id`` verbunden sind.
+
+    Erik (24.12.): Zeigt die Maus auf einen Vektor, werden verbundene Vektoren
+    zusammen hervorgehoben.
+    """
+    ends: dict[str, list[Vec2]] = {}
+    for e in entities:
+        if isinstance(e, Circle):
+            ends[e.id] = []
+            continue
+        segs = segments_of(e)
+        if not segs or segs[0].start.distance_to(segs[-1].end) < tol:
+            ends[e.id] = []  # geschlossen: hängt an nichts an
+        else:
+            ends[e.id] = [segs[0].start, segs[-1].end]
+    if start_id not in ends:
+        return set()
+    found = {start_id}
+    todo = [start_id]
+    while todo:
+        current = ends[todo.pop()]
+        for eid, pts in ends.items():
+            if eid in found:
+                continue
+            if any(a.distance_to(b) < tol for a in current for b in pts):
+                found.add(eid)
+                todo.append(eid)
+    return found
+
+
 # ---------------------------------------------------------------------------
 # Öffentliche Funktion
 # ---------------------------------------------------------------------------
@@ -226,21 +304,12 @@ def snap(
     def add(p: Vec2, kind: SnapMode, eid: str | None, dist: float | None = None) -> None:
         d = cursor.distance_to(p) if dist is None else dist
         if d <= reach:
-            cands.append(_Cand(d, p, kind, eid))
+            cands.append(_Cand(d, p, kind, eid, cursor.distance_to(p)))
 
     for e in near:
         segs = segments_of(e)
-        if SnapMode.END in modes:
-            for p in _ends(e):
-                add(p, SnapMode.END, e.id)
-        if SnapMode.MIDDLE in modes:
-            if isinstance(e, Circle):  # Teilung rundherum, ab dem Startpunkt oben
-                for p in _circle_points(e, max(n_div, 2))[1:]:
-                    add(p, SnapMode.MIDDLE, e.id)
-            else:
-                for s in segs:
-                    for p in _division_points(s, n_div):
-                        add(p, SnapMode.MIDDLE, e.id)
+        for p, kind, touch in _touch_points(e, cursor, reach, n_div, modes):
+            add(p, kind, e.id, touch)
         if SnapMode.DISTANCE in modes and distance > EPS:
             for s in segs:
                 if s.length() > distance + EPS:
@@ -305,5 +374,6 @@ def snap(
 def _choose(cands: list[_Cand]) -> _Cand | None:
     """Nächster markanter Punkt; sonst nächster Punkt auf Element/Parallel."""
     points = [c for c in cands if c.kind in POINT_MODES]
-    pool = points or cands
-    return min(pool, key=lambda c: c.dist) if pool else None
+    if points:
+        return min(points, key=lambda c: (c.rank, c.dist))
+    return min(cands, key=lambda c: c.dist) if cands else None

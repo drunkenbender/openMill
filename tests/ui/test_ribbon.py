@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from openmill.core.construct import rectangle
+from openmill.core.entities import Line
 from openmill.core.vec import Vec2
 from openmill.ui import texts
 from openmill.ui.icons import ICONS, icon, is_dark
@@ -233,6 +234,22 @@ def test_hover_highlights_entity_under_cursor(window: MainWindow, qtbot: QtBot) 
     qtbot.mouseMove(canvas, pos=QPoint(round(x), round(y)))
     assert canvas.hover_id is None
     window.draw_page.escape()
+
+
+def test_hover_highlights_connected_vectors(window: MainWindow, qtbot: QtBot) -> None:
+    """Erik (24.12.): verbundene Vektoren werden zusammen hervorgehoben."""
+    doc = window.project.document
+    lay = window.draw_page.layer_id
+    a = Line("ha", lay, Vec2(0, 0), Vec2(100, 0))
+    b = Line("hb", lay, Vec2(100, 0), Vec2(100, 80))
+    c = Line("hc", lay, Vec2(300, 0), Vec2(400, 0))
+    for e in (a, b, c):
+        doc.add(e)
+    canvas = window.canvas
+    canvas.zoom_all()
+    x, y = canvas.view.to_screen(Vec2(50, 0))
+    qtbot.mouseMove(canvas, pos=QPoint(round(x), round(y)))
+    assert canvas.hover_ids == {a.id, b.id}
 
 
 def test_snap_group_has_all_main_snaps(window: MainWindow) -> None:

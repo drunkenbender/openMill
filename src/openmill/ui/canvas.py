@@ -40,7 +40,7 @@ from openmill.cam.toolpath import ArcXY, Rapid, Toolpath
 from openmill.core.document import Document
 from openmill.core.entities import Circle, Entity, Line, Polyline, bbox, segments_of
 from openmill.core.selection import grips, move_grip, pick, select_in_box
-from openmill.core.snap import SnapMode, SnapResult, snap
+from openmill.core.snap import SnapMode, SnapResult, connected_ids, snap
 from openmill.core.vec import Vec2
 from openmill.image.background import pixel_to_world
 from openmill.io.project_file import BackgroundImage
@@ -152,6 +152,8 @@ class Canvas(QWidget):
         self.toolpaths: list[Toolpath] = []
         """Fräsbahnen zum Anzeigen (M7): Vorschub durchgezogen, Eilgang gestrichelt."""
         self.hover_id: str | None = None
+        self.hover_ids: set[str] = set()
+        """Element unter dem Zeiger samt allen damit verbundenen (Erik, 24.12.)."""
         """Element unter dem Mauszeiger, wird sofort andersfarbig gezeigt."""
         self.gradient = True
         """Hintergrund mit Farbverlauf (oben heller, unten dunkler)."""
@@ -364,15 +366,21 @@ class Canvas(QWidget):
     def leaveEvent(self, event: object) -> None:  # Qt-Methodenname
         self.cursor_world = None
         self.hover_id = None
+        self.hover_ids = set()
         self.update()
 
     def _update_hover(self, raw: Vec2) -> None:
         """Element unter dem Mauszeiger merken (nicht beim Verschieben/Ziehen)."""
         if self._pan_from is not None or self._band_to is not None or self._grip is not None:
             self.hover_id = None
+            self.hover_ids = set()
             return
-        hit = pick(self.doc.selectable_entities(), raw, self.pick_tolerance())
-        self.hover_id = hit.id if hit is not None else None
+        entities = self.doc.selectable_entities()
+        hit = pick(entities, raw, self.pick_tolerance())
+        new_id = hit.id if hit is not None else None
+        if new_id != self.hover_id or (new_id is not None and new_id not in self.hover_ids):
+            self.hover_ids = connected_ids(new_id, entities) if new_id is not None else set()
+        self.hover_id = new_id
 
     def _right_click(self) -> None:
         if self.tool is None:
@@ -544,9 +552,9 @@ class Canvas(QWidget):
             if e.id == hidden:
                 continue
             if e.id in self.selected:
-                p.setPen(hover_pen if e.id == self.hover_id else sel_pen)
+                p.setPen(hover_pen if e.id in self.hover_ids else sel_pen)
                 grip_list.extend(visible_grips(e))
-            elif e.id == self.hover_id:
+            elif e.id in self.hover_ids:
                 p.setPen(hover_pen)
             else:
                 p.setPen(cons_pen if e.layer in construction else normal_pen)

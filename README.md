@@ -126,6 +126,11 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.8 (Erik, 24.12.2026): Endpunkt, Mitte und Zentrum fangen schon, wenn der
+Zeiger den Vektor irgendwo berührt; gefangen wird der Punkt, der entlang des
+Vektors am nächsten liegt. Ein Vollkreis hat nur einen Start-/Endpunkt (oben).
+Verbundene Vektoren werden beim Zeigen zusammen hervorgehoben.
+
 Ab 0.9.7 (Erik, 24.12.2026): Die Gruppe „Fangfunktionen“ im Reiter Geometrie
 zeigt Endpunkt, Mitte, Zentrum, Tangente und Schnittpunkt als eigene Knöpfe;
 Hilfsnullpunkt und Sperre sind dort entfernt.

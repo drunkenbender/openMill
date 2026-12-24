@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openmill"
-version = "0.9.7"
+version = "0.9.8"
 description = "CAD/CAM für die Lehrwerkstatt: Zeichnen, Bild vektorisieren, Fräsbahnen, Haas-G-Code"
 readme = "README.md"
 requires-python = ">=3.12"
