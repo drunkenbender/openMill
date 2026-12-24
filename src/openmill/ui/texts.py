@@ -184,6 +184,8 @@ LAYER_COL_TIPS = (
 )
 
 # Eigenschaften-Panel
+ACT_SNAP_BAR = "Fangleiste"
+ACT_SNAP_BAR_TIP = "Leiste mit den Objektfängen unten ein- oder ausblenden"
 PAGE_DONE = "Fertig – zurück zur Zeichnung"
 PAGE_DONE_TIP = "Geänderte Werte werden vorher gespeichert."
 PROP_NONE = "Nichts ausgewählt."
@@ -647,6 +649,26 @@ TPL_SAVE_TIP = (
     "Konturen) als Vorlage merken"
 )
 TPL_DELETE = "Löschen"
+TPL_NEW = "Neu …"
+TPL_NEW_TIP = "Neue Vorlage (Style) mit eigenen Schritten anlegen"
+TPL_EDIT = "Öffnen / Bearbeiten …"
+TPL_EDIT_TIP = "Vorlage öffnen: Name, Ordner und Schritte ändern (auch per Doppelklick)"
+TPL_COPY = "Kopieren"
+TPL_COPY_SUFFIX = " (Kopie)"
+TPLD_TITLE = "Vorlage „{name}“"
+TPLD_TITLE_NEW = "Neue Vorlage"
+TPLD_NAME = "Name:"
+TPLD_GROUP = "Ordner:"
+TPLD_STEPS = "Schritte (werden in dieser Reihenfolge angelegt):"
+TPLD_STEP = "{n}. {kind} – Werkzeug Ø{dia} – Tiefe {depth} mm – Aufmaß {leave} mm – {direction}"
+TPLD_ADD_POCKET = "+ Tasche"
+TPLD_ADD_PROFILE = "+ Kontur"
+TPLD_EDIT = "Ändern …"
+TPLD_REMOVE = "Entfernen"
+TPLD_OK = "Speichern"
+TPLD_HINT = ("Das Werkzeug wird beim Anwenden über den Durchmesser gesucht. "
+             "Konturen wählt man erst beim Anwenden: Kontur anklicken, Vorlage anwenden.")
+TPLD_INCOMPLETE = "Bitte einen Namen eingeben und mindestens einen Schritt anlegen."
 TPL_GROUP_OTHER = "Sonstige"
 TPL_GROUP_OWN = "Eigene"
 TPL_NEED_GEOMETRY = (

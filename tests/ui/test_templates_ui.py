@@ -1,4 +1,4 @@
-"""Vorlagen-Liste links: Kontur anklicken, Vorlage doppelklicken (wie in alphaCAM)."""
+"""Vorlagen-Liste links: anwenden, öffnen und bearbeiten (wie die Styles in alphaCAM)."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -74,3 +74,54 @@ def test_save_operation_as_template(window: MainWindow) -> None:
         "Meine Tasche") == 1
     window.store.remove_template("Meine Tasche")
     assert all(t.name != "Meine Tasche" for t in window.store.templates)
+
+
+def test_open_edit_and_rename_template(window: MainWindow) -> None:
+    """Erik (24.12.): Vorlagen (Styles) öffnen, ändern und anwenden."""
+    from dataclasses import replace
+
+    from openmill.cam.templates import TemplateStep
+
+    panel = window.templates_panel
+    dialog = window.template_dialog("Schlichten D06 T07")
+    assert dialog.list.count() == 1 and "Ø6" in dialog.list.item(0).text()  # type: ignore[union-attr]
+    # Schritt ändern (wie nach OK im Bearbeitungsfenster) und zweiten Schritt anlegen
+    step = dialog.steps[0]
+    dialog.steps[0] = TemplateStep(step.tool_diameter, replace(step.op, depth=-9))
+    dialog.steps.append(dialog.new_step("pocket"))
+    dialog.move_step(0)
+    dialog.name.setText("Mein Style D06 T09")
+    dialog.accept()
+    assert dialog.template is not None
+    window.store_template("Schlichten D06 T07", dialog.template)
+    assert panel.template("Schlichten D06 T07") is None
+    mine = panel.template("Mein Style D06 T09")
+    assert mine is not None and len(mine.steps) == 2 and mine.steps[0].op.depth == -9
+    assert mine.steps[1].op.direction == "conventional"
+    # Anwenden auf eine Kontur
+    sq = square(window)
+    window.canvas.set_selection({sq})
+    ops = window.apply_template(mine)
+    assert len(ops) == 2 and ops[0].depth == -9
+
+
+def test_new_and_copy_template(window: MainWindow) -> None:
+    dialog = window.template_dialog(None)
+    dialog.accept()  # leer: bleibt offen (Hinweis), kein Ergebnis
+    assert dialog.template is None
+    copy = window.copy_template("Schlichten D06 T07")
+    assert copy is not None and copy.name == "Schlichten D06 T07 (Kopie)"
+    assert window.templates_panel.template(copy.name) is not None
+
+
+def test_step_dialog_in_template_mode_hides_contours(window: MainWindow) -> None:
+    from openmill.ui.dialogs.operation_dialog import OperationDialog
+
+    dialog = window.template_dialog("Schlichten D06 T07")
+    op = dialog._op_for(dialog.steps[0])
+    step_dialog = OperationDialog(op, window.ops_model, template_mode=True)
+    assert step_dialog.geometry_label.isHidden()
+    step_dialog.depth_spin.setValue(-11)
+    step_dialog.apply()
+    assert step_dialog.op.depth == -11 and window.project.operations == []
+    assert "Kontur" not in step_dialog.warnings.text()

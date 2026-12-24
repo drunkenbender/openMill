@@ -252,11 +252,13 @@ class OperationDialog(QDialog):
 
     def __init__(self, op: Operation, model: OperationsModel,
                  selection: Callable[[], list[str]] | None = None,
-                 parent: QWidget | None = None) -> None:
+                 parent: QWidget | None = None, template_mode: bool = False) -> None:
         super().__init__(parent)
         self.setObjectName("operation_dialog")
         self.model = model
         self.op = op
+        self.template_mode = template_mode
+        """Schritt einer Vorlage bearbeiten: keine Konturen, nichts berechnen."""
         self._selection = selection or (lambda: [])
         self._geometry = op.geometry
         kind_name = texts.OP_TYPE_NAMES[op.type]
@@ -335,7 +337,11 @@ class OperationDialog(QDialog):
         form.addRow(texts.OP_NAME, self.name)
         form.addRow(texts.OP_TYPE, self.type_label)
         form.addRow(texts.OP_TOOL, self.tool)
-        form.addRow(texts.OP_GEOMETRY, geo)
+        if not self.template_mode:
+            form.addRow(texts.OP_GEOMETRY, geo)
+        else:
+            self.geometry_label.hide()
+            take.hide()
         form.addRow(texts.OP_DIRECTION, self.direction)
         if self.op.type == "profile":
             form.addRow(texts.OP_SIDE, self._watched(self.side, "side"))
@@ -448,7 +454,10 @@ class OperationDialog(QDialog):
 
     def _show_warnings(self) -> None:
         current = self.model.find(self.op.id) or self.op
-        warnings = [*current.problems(), *self.model.warnings(current)]
+        warnings = [w for w in current.problems()
+                    if not (self.template_mode and w == "Keine Kontur gewählt.")]
+        if not self.template_mode:
+            warnings += self.model.warnings(current)
         self.warnings.setText("\n".join(f"• {w}" for w in warnings) or texts.OP_WARNINGS_NONE)
         self.warnings.setStyleSheet("color: #9a5b00;" if warnings else "color: #2e7d32;")
 
@@ -483,7 +492,8 @@ class OperationDialog(QDialog):
     def apply(self) -> None:
         """Übernehmen und neu berechnen, Fenster bleibt offen."""
         self.op = self.op_from_form()
-        self.model.update(self.op)
+        if not self.template_mode:
+            self.model.update(self.op)
         self.setWindowTitle(texts.OPD_TITLE.format(kind=texts.OP_TYPE_NAMES[self.op.type],
                                                    name=self.op.name))
         self._show_warnings()

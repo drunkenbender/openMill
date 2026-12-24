@@ -150,6 +150,20 @@ class DataStore(QObject):
         rest = [t for t in self.templates if t.name != template.name]
         self.set_templates([*rest, template])
 
+    def replace_template(self, old_name: str, template: Template) -> None:
+        """Vorlage ändern (auch umbenennen); bleibt an ihrer Stelle in der Liste."""
+        out: list[Template] = []
+        placed = False
+        for t in self.templates:
+            if t.name == old_name and not placed:
+                out.append(template)
+                placed = True
+            elif t.name != template.name:
+                out.append(t)
+        if not placed:
+            out.append(template)
+        self.set_templates(out)
+
     def remove_template(self, name: str) -> None:
         """Vorlage löschen."""
         self.set_templates([t for t in self.templates if t.name != name])

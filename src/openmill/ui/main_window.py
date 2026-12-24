@@ -22,10 +22,18 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QPageLayout, QPainter
+from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QGuiApplication,
+    QKeySequence,
+    QPageLayout,
+    QPainter,
+)
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (
+    QApplication,
     QColorDialog,
     QDockWidget,
     QFileDialog,
@@ -33,6 +41,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -59,6 +68,7 @@ from openmill.ui.backstage import BackstagePage, add_recent
 from openmill.ui.data_store import DataStore
 from openmill.ui.dialogs.operation_dialog import OperationDialog
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
+from openmill.ui.dialogs.template_dialog import TemplateDialog
 from openmill.ui.draw_page import DrawPage
 from openmill.ui.gcode_page import GcodePage
 from openmill.ui.icons import icon
@@ -256,6 +266,13 @@ class MainWindow(QMainWindow):
             texts.DOCK_PROPERTIES, Qt.DockWidgetArea.RightDockWidgetArea, self.properties_panel
         )
 
+        # Hell/dunkel: Windows kann im laufenden Betrieb umschalten (Erik, 24.12.)
+        self._theme_timer = QTimer(self)
+        self._theme_timer.setSingleShot(True)
+        self._theme_timer.setInterval(50)
+        self._theme_timer.timeout.connect(self.refresh_theme)
+        QGuiApplication.styleHints().colorSchemeChanged.connect(
+            lambda _s: self._theme_timer.start())
         self._recompute_timer = QTimer(self)
         self._recompute_timer.setSingleShot(True)
         self._recompute_timer.setInterval(300)
@@ -291,6 +308,8 @@ class MainWindow(QMainWindow):
 
     def _build_menus(self) -> None:
         sk = QKeySequence.StandardKey
+        self.classic_menu = self.menuBar()
+        """Alte Menüleiste: nur noch Halter der Aktionen, ausgeblendet (Erik, 24.12.)."""
         file_menu = self.menuBar().addMenu(texts.MENU_FILE)
         self.new_action = self._action(texts.ACTION_NEW, self.new_project, sk.New, "new")
         self.open_action = self._action(texts.ACTION_OPEN, self.open_project, sk.Open, "open")
@@ -320,8 +339,9 @@ class MainWindow(QMainWindow):
             texts.ACTION_DELETE, self.delete_selected, QKeySequence(Qt.Key.Key_Delete)
         )
         edit_menu.addAction(self.delete_action)
-        edit_menu.addAction(self._action(texts.ACTION_SELECT_ALL, self.canvas.select_all,
-                                         sk.SelectAll))
+        self.select_all_action = self._action(texts.ACTION_SELECT_ALL, self.canvas.select_all,
+                                              sk.SelectAll, "select")
+        edit_menu.addAction(self.select_all_action)
 
         view_menu = self.menuBar().addMenu(texts.MENU_VIEW)
         self.zoom_action = self._action(texts.ACTION_ZOOM_ALL, self.canvas.zoom_all,
@@ -333,7 +353,9 @@ class MainWindow(QMainWindow):
         self.text_under_action.setCheckable(True)
         self.text_under_action.toggled.connect(self._set_toolbar_text)
         view_menu.addAction(self.text_under_action)
-        view_menu.addAction(self._action(texts.ACTION_TOOLBARS_RESET, self.reset_toolbars, None))
+        self.reset_toolbars_action = self._action(texts.ACTION_TOOLBARS_RESET,
+                                                  self.reset_toolbars, None, "settings")
+        view_menu.addAction(self.reset_toolbars_action)
 
         extras_menu = self.menuBar().addMenu(texts.MENU_EXTRAS)
         extras_menu.addAction(self._action(texts.ACTION_SHORTCUTS, self.edit_shortcuts, None))
@@ -343,6 +365,23 @@ class MainWindow(QMainWindow):
                                            "project")
         help_menu.addAction(self.example_action)
         help_menu.addAction(self._action(texts.ACTION_ABOUT, self._show_about, None))
+
+    def _hide_menu_bar(self) -> None:
+        """Klassische Menüleiste ausblenden: alles steht im Menüband (Erik, 24.12.).
+
+        Die Aktionen hängen danach direkt am Fenster, damit ihre Tasten
+        (Strg+S, Strg+Z, Entf …) weiter wirken.
+        """
+        def collect(actions: list[QAction]) -> None:
+            for a in actions:
+                menu = a.menu()
+                if isinstance(menu, QMenu):
+                    collect(menu.actions())
+                elif not a.isSeparator():
+                    self.addAction(a)
+
+        collect(self.classic_menu.actions())
+        self.classic_menu.hide()
 
     def _nc_action(self, key: str, text: str, tip: str, slot: object,
                    icon_key: str | None = None) -> QAction:
@@ -417,7 +456,8 @@ class MainWindow(QMainWindow):
         page = r.add_page("edit", texts.RIBBON_EDIT)
         self.delete_action.setIcon(icon("delete"))
         page.add_group(texts.RGROUP_EDIT, [self.undo_action, self.redo_action,
-                                           self.delete_action], "grp_edit")
+                                           self.delete_action, self.select_all_action],
+                       "grp_edit")
         page.add_group(texts.RGROUP_MOVE, [
             *(ta[k] for k in ("move", "copy", "rotate", "mirror", "scale")),
             Small([ta["array"], ta["mirror_copy"]]),
@@ -454,7 +494,12 @@ class MainWindow(QMainWindow):
         pm.setIcon(icon("sidebar"))
         pm.setText(texts.ACT_PROJECT_MANAGER)
         pm.setToolTip(texts.ACT_PROJECT_MANAGER_TIP)
-        page.add_group(texts.RGROUP_PROJECT_MANAGER, [pm], "grp_pm")
+        snap_toggle = dp.snap_bar.toggleViewAction()
+        snap_toggle.setIcon(icon("snap_end"))
+        snap_toggle.setText(texts.ACT_SNAP_BAR)
+        snap_toggle.setToolTip(texts.ACT_SNAP_BAR_TIP)
+        page.add_group(texts.RGROUP_PROJECT_MANAGER,
+                       [pm, snap_toggle, self.reset_toolbars_action], "grp_pm")
 
         # NC-Pfade
         page = r.add_page("nc", texts.RIBBON_NC)
@@ -492,9 +537,10 @@ class MainWindow(QMainWindow):
         col = QVBoxLayout(top)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
-        col.addWidget(self.menuBar())
+        col.addWidget(self.classic_menu)
         col.addWidget(r)
         self.setMenuWidget(top)
+        self._hide_menu_bar()
 
         snap_bar = dp.snap_bar
         snap_bar.setIconSize(QSize(TOOLBAR_ICON, TOOLBAR_ICON))
@@ -684,6 +730,41 @@ class MainWindow(QMainWindow):
         self.templates_panel.select(template.name)
         self.statusBar().showMessage(texts.TPL_SAVED.format(name=template.name), 6000)
         return template
+
+    def template_dialog(self, name: str | None) -> TemplateDialog:
+        """Fenster zum Bearbeiten (Name) bzw. Neuanlegen (None) einer Vorlage."""
+        template = self.templates_panel.template(name) if name else None
+        return TemplateDialog(template, self.ops_model, self.templates_panel.groups(), self)
+
+    def edit_template(self, name: str | None) -> Template | None:
+        """Vorlage öffnen und nach „Speichern“ übernehmen (Erik, 24.12.)."""
+        dialog = self.template_dialog(name)
+        if dialog.exec() != TemplateDialog.DialogCode.Accepted or dialog.template is None:
+            return None
+        return self.store_template(name, dialog.template)
+
+    def store_template(self, old_name: str | None, template: Template) -> Template | None:
+        try:
+            if old_name:
+                self.store.replace_template(old_name, template)
+            else:
+                self.store.put_template(template)
+        except (DataFileError, OSError) as exc:
+            QMessageBox.warning(self, texts.TITLE_ERROR, str(exc))
+            return None
+        self.templates_panel.select(template.name)
+        self.statusBar().showMessage(texts.TPL_SAVED.format(name=template.name), 6000)
+        return template
+
+    def copy_template(self, name: str) -> Template | None:
+        template = self.templates_panel.template(name)
+        if template is None:
+            return None
+        names = {t.name for t in self.store.templates}
+        new_name = template.name + texts.TPL_COPY_SUFFIX
+        while new_name in names:
+            new_name += texts.TPL_COPY_SUFFIX
+        return self.store_template(None, replace(template, name=new_name))
 
     def delete_template(self, name: str) -> None:
         answer = QMessageBox.question(self, texts.TPL_DELETE,
@@ -900,6 +981,9 @@ class MainWindow(QMainWindow):
         self.templates_panel.apply_requested.connect(self.apply_template)
         self.templates_panel.save_requested.connect(self.save_template)
         self.templates_panel.delete_requested.connect(self.delete_template)
+        self.templates_panel.edit_requested.connect(self.edit_template)
+        self.templates_panel.new_requested.connect(lambda: self.edit_template(None))
+        self.templates_panel.copy_requested.connect(self.copy_template)
         self.gcode_page.simulate_requested.connect(self.simulate_gcode)
         self.simulation_page.project_requested.connect(self.simulate_project)
         self.store.tools_changed.connect(self.operations_panel.refresh)
@@ -1286,6 +1370,30 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_shown_once", False):
             self._shown_once = True
             self.canvas.zoom_all()
+
+    def changeEvent(self, event: QEvent) -> None:  # Qt-Methodenname
+        if event.type() in (QEvent.Type.ThemeChange, QEvent.Type.ApplicationPaletteChange):
+            self._theme_timer.start()
+        super().changeEvent(event)
+
+    def refresh_theme(self) -> None:
+        """Alles neu nach dem aktuellen hellen/dunklen Design zeichnen.
+
+        Bedienelemente mit eigenem Stylesheet (Menüband, Projektmanager-Reiter,
+        Eingabefeld …) behalten sonst die Farben vom Programmstart: Erik sah nach
+        dem Umschalten auf „hell“ noch dunkle Teile. Stylesheets neu setzen
+        zwingt Qt, die Farben neu zu holen; die Symbole malen sich passend neu.
+        """
+        app = QApplication.instance()
+        if not isinstance(app, QApplication):
+            return
+        for w in app.allWidgets():
+            sheet = w.styleSheet()
+            if sheet:
+                w.setStyleSheet("")
+                w.setStyleSheet(sheet)
+        for w in app.allWidgets():
+            w.update()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # Qt-Methodenname
         if self.ask_before_close and not self._ask_save():

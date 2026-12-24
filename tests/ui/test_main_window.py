@@ -44,3 +44,48 @@ def test_geometry_is_saved_and_restored(qtbot: QtBot, tmp_path: Path) -> None:
     qtbot.addWidget(second)
     second.show()
     assert second.size() == saved
+
+
+def test_theme_switch_repaints_styled_parts(qtbot: QtBot, tmp_path: Path) -> None:
+    """Erik (24.12.): nach Umschalten auf hell waren Menüband und Vorlagen noch dunkel."""
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QApplication
+
+    window = MainWindow(make_settings(tmp_path), data_dir=tmp_path / "daten")
+    qtbot.addWidget(window)
+    window.show()
+    window.ask_before_close = False
+
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    original = app.palette()
+    dark = QPalette(original)
+    for role in (QPalette.ColorRole.Window, QPalette.ColorRole.Base):
+        dark.setColor(role, QColor("#202020"))
+    tree = window.templates_panel.tree
+    try:
+        app.setPalette(dark)
+        window.refresh_theme()
+        assert tree.palette().color(QPalette.ColorRole.Base).lightness() < 60
+        app.setPalette(original)
+        window.refresh_theme()
+        assert (tree.palette().color(QPalette.ColorRole.Base).lightness()
+                == original.color(QPalette.ColorRole.Base).lightness())
+        assert window.ribbon.styleSheet()  # eigenes Aussehen bleibt erhalten
+    finally:
+        app.setPalette(original)
+
+
+def test_classic_menu_bar_hidden_but_keys_work(qtbot: QtBot, tmp_path: Path) -> None:
+    """Erik (24.12.): oben keine zweite Leiste „Datei, Bearbeiten …“, alles im Menüband."""
+    window = MainWindow(make_settings(tmp_path), data_dir=tmp_path / "daten")
+    qtbot.addWidget(window)
+    window.show()
+    window.ask_before_close = False
+    assert window.classic_menu.isHidden()
+    for action in (window.save_action, window.undo_action, window.delete_action,
+                   window.select_all_action):
+        assert window in action.associatedObjects()  # Tasten wirken ohne Menü
+    edit = window.ribbon.pages["edit"]
+    assert window.select_all_action in [b.defaultAction() for b in edit.findChildren(
+        type(window.ribbon.big_buttons()[0]))]
