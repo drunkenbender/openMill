@@ -126,6 +126,10 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.7 (Erik, 24.12.2026): Die Gruppe „Fangfunktionen“ im Reiter Geometrie
+zeigt Endpunkt, Mitte, Zentrum, Tangente und Schnittpunkt als eigene Knöpfe;
+Hilfsnullpunkt und Sperre sind dort entfernt.
+
 Ab 0.9.6 (Erik, 24.12.2026): keine klassische Menüleiste mehr, alles steht im
 Menüband (Tasten wie Strg+S, Strg+Z, Entf wirken weiter). Hell/dunkel wird
 beim Umschalten von Windows überall übernommen. **Vorlagen (Styles)** lassen

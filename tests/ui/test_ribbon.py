@@ -23,7 +23,7 @@ from openmill.ui.main_window import (
     VECTORIZE_TAB,
     MainWindow,
 )
-from openmill.ui.ribbon import BUTTON_MIN_W, ICON
+from openmill.ui.ribbon import BUTTON_MIN_W, ICON, BigButton
 from openmill.ui.snap_bar import ORDER
 from openmill.ui.tools.catalog import TOOLS
 
@@ -233,3 +233,16 @@ def test_hover_highlights_entity_under_cursor(window: MainWindow, qtbot: QtBot) 
     qtbot.mouseMove(canvas, pos=QPoint(round(x), round(y)))
     assert canvas.hover_id is None
     window.draw_page.escape()
+
+
+def test_snap_group_has_all_main_snaps(window: MainWindow) -> None:
+    """Erik (24.12.): Endpunkt, Mitte, Zentrum, Tangente, Schnittpunkt als Knöpfe;
+    Hilfsnullpunkt und Sperre weg."""
+    group = next(g for g in window.ribbon.all_groups() if g.objectName() == "grp_snaps")
+    actions = [b.defaultAction() for b in group.findChildren(BigButton)]
+    snaps = window.draw_page.snap_bar.actions_by_name
+    for name in ("auto", "ortho", "grid", "end", "middle", "center", "tangent",
+                 "intersection"):
+        assert snaps[name] in actions
+    assert window.draw_page.snap_bar.rel_zero_action not in actions
+    assert window.draw_page.snap_bar.rel_lock_action not in actions

@@ -11,5 +11,5 @@ Aufbau (siehe README.md):
 * ``ui``    – Oberfläche mit PySide6 (einziges Paket mit Qt-Import)
 """
 
-__version__ = "0.9.6"
+__version__ = "0.9.7"
 APP_NAME = "OpenMill"

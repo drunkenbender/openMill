@@ -439,9 +439,11 @@ class MainWindow(QMainWindow):
 
         # Geometrie
         page = r.add_page("geometry", texts.RIBBON_GEOMETRY)
-        page.add_group(texts.RGROUP_SNAPS, [snap["auto"], snap["ortho"], snap["grid"],
-                                            dp.snap_bar.rel_zero_action,
-                                            dp.snap_bar.rel_lock_action], "grp_snaps")
+        # Erik (24.12.): die wichtigen Fangarten als eigene Knöpfe; Hilfsnullpunkt weg
+        page.add_group(texts.RGROUP_SNAPS, [
+            snap["auto"], snap["ortho"], snap["grid"], snap["end"], snap["middle"],
+            snap["center"], snap["tangent"], snap["intersection"],
+        ], "grp_snaps")
         page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
         page.add_group(texts.RGROUP_LINES, g[texts.GROUP_LINE], "grp_lines")
         page.add_group(texts.RGROUP_ARCS, [Variants(texts.VAR_ARCS, g[texts.GROUP_ARC])],
