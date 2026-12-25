@@ -70,8 +70,8 @@ from openmill.ui.data_store import DataStore
 from openmill.ui.dialogs.depth_dialog import DepthDialog
 from openmill.ui.dialogs.operation_dialog import OperationDialog
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
-from openmill.ui.dialogs.template_dialog import TemplateDialog
-from openmill.ui.dialogs.tool_side_dialog import ToolSideDialog
+from openmill.ui.dialogs.template_dialog import TemplateDialog, unique_name
+from openmill.ui.dialogs.tool_side_dialog import ToolSideDialog, flipped
 from openmill.ui.draw_page import DrawPage
 from openmill.ui.gcode_page import GcodePage
 from openmill.ui.icons import icon
@@ -85,6 +85,7 @@ from openmill.ui.project_page import ProjectPage
 from openmill.ui.ribbon import Ribbon, Small, Variants
 from openmill.ui.shortcuts import load_keys, save_keys
 from openmill.ui.simulation_page import SimulationPage
+from openmill.ui.tools.base import PickTool
 from openmill.ui.tools.catalog import GROUPS
 from openmill.ui.tools_page import ToolsPage
 from openmill.ui.vectorize_page import VectorizePage
@@ -472,7 +473,8 @@ class MainWindow(QMainWindow):
                                            self.delete_action, self.select_all_action],
                        "grp_edit")
         # Erik (Video 3, 25.12.): Auswählen gehört hierher; Reihe unter Kopieren,
-        # Spiegelkopie unter Spiegeln; Skalieren mit Achsen-Schloss.
+        # Spiegelkopie unter Spiegeln. Das Achsen-Häkchen fürs
+        # Skalieren sitzt in der Eingabeleiste (Video 4).
         page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
         page.add_group(texts.RGROUP_MOVE, [
             ta["move"],
@@ -480,7 +482,6 @@ class MainWindow(QMainWindow):
             ta["rotate"],
             Variants(texts.VAR_MIRROR, [ta["mirror"], ta["mirror_copy"]]),
             ta["scale"],
-            Small([dp.scale_locked]),
         ], "grp_move")
         page.add_group(texts.RGROUP_BREAK, [
             *(ta[k] for k in ("split", "trim", "join", "fillet", "offset")),
@@ -683,27 +684,59 @@ class MainWindow(QMainWindow):
         """Gewählte Elemente der Zeichnung in Zeichnungsreihenfolge."""
         return [e.id for e in self.project.document.entities if e.id in self.canvas.selected]
 
-    def edit_tool_side(self) -> None:
-        """Frässeite und Richtung für die gewählten Geometrien festlegen."""
-        ids = self.selected_geometry()
-        if not ids:
-            self.statusBar().showMessage(texts.ACT_TOOL_SIDE_NONE, 8000)
+    def edit_tool_side(self) -> ToolSideDialog:
+        """Fenster „Frässeite“ öffnen; angeklickte Geometrien bekommen die Einstellung.
+
+        Erik (Video 4, 25.12.): keine Auswahl vorher nötig, das Fenster bleibt
+        offen, „Wechsel“ dreht beim Anklicken nur die Richtung um.
+        """
+        dialog = getattr(self, "tool_side_dialog", None)
+        if dialog is None:
+            dialog = ToolSideDialog(self)
+            dialog.apply_selection.connect(
+                lambda: self.apply_tool_side_dialog(self.selected_geometry()))
+            dialog.finished.connect(lambda _r: self._tool_side_closed())
+            self.tool_side_dialog = dialog
+        self.draw_page.start_custom(PickTool(
+            self.draw_page.context(), texts.ACT_TOOL_SIDE, texts.P_TOOL_SIDE,
+            self.tool_side_picked, dialog.close))
+        dialog.show()
+        dialog.raise_()
+        return dialog
+
+    def _tool_side_closed(self) -> None:
+        if isinstance(self.canvas.tool, PickTool):
             self.draw_page.select_mode()
-            return
+
+    def tool_side_picked(self, entity_id: str) -> None:
+        """Klick auf eine Geometrie bei offenem Frässeite-Fenster."""
+        dialog = self.tool_side_dialog
         doc = self.project.document
-        closed = sum(1 for i in ids if is_closed(doc.find(i)))
-        current = {doc.tool_side_of(i) for i in ids}
-        dialog = ToolSideDialog(closed, len(ids) - closed,
-                                current.pop() if len(current) == 1 else None, self)
-        self.tool_side_dialog = dialog
-        if dialog.exec():
-            self.apply_tool_side(dialog.side(), dialog.direction())
+        closed = is_closed(doc.find(entity_id))
+        side, direction = dialog.choice_for(closed)
+        if dialog.toggle.isChecked():
+            current = doc.tool_side_of(entity_id)
+            if current is not None:
+                side, direction = current
+            direction = flipped(direction)
+        self._set_tool_side([entity_id], side, direction)
+
+    def apply_tool_side_dialog(self, ids: list[str]) -> None:
+        """Einstellungen des Fensters auf mehrere Geometrien (offen/geschlossen getrennt)."""
+        dialog = self.tool_side_dialog
+        doc = self.project.document
+        for closed in (True, False):
+            part = [i for i in ids if is_closed(doc.find(i)) == closed]
+            if part:
+                self._set_tool_side(part, *dialog.choice_for(closed))
 
     def apply_tool_side(self, side: str, direction: str) -> None:
         """Frässeite für die Auswahl übernehmen; passende Konturbearbeitungen ziehen mit."""
         ids = self.selected_geometry()
-        if not ids:
-            return
+        if ids:
+            self._set_tool_side(ids, side, direction)
+
+    def _set_tool_side(self, ids: list[str], side: str, direction: str) -> None:
         self.project.document.set_tool_side(ids, side, direction)
         for op in list(self.ops_model.ops):
             if op.type == "profile" and set(op.geometry) <= set(ids):
@@ -794,7 +827,18 @@ class MainWindow(QMainWindow):
         dialog = self.template_dialog(name)
         if dialog.exec() != TemplateDialog.DialogCode.Accepted or dialog.template is None:
             return None
-        return self.store_template(name, dialog.template)
+        return self.store_dialog_result(name, dialog)
+
+    def store_dialog_result(self, name: str | None, dialog: TemplateDialog) -> Template | None:
+        """Erik (Video 4): „Speichern“ legt eine neue Vorlage an, die alte bleibt."""
+        template = dialog.template
+        if template is None:
+            return None
+        if dialog.as_new or not name:
+            taken = {t.name for t in self.store.templates}
+            return self.store_template(None, replace(
+                template, name=unique_name(template.name, taken)))
+        return self.store_template(name, template)
 
     def store_template(self, old_name: str | None, template: Template) -> Template | None:
         try:

@@ -63,15 +63,15 @@ def test_rotate_shows_guides_and_angle(window: MainWindow) -> None:
     dp.start_tool("rotate")
     tool = window.canvas.tool
     tool.click(Vec2(0, 0))
-    preview = tool.preview(Vec2(10, 9.2))  # ~42,6° → rastet auf 45°
+    preview = tool.preview(Vec2(10, -9.2))  # ~42,6° im Uhrzeigersinn → rastet auf 45°
     guides = [e for e in preview if e.id.startswith("hilfe")]
     assert len(guides) == 3
-    assert tool.preview_label(Vec2(10, 9.2))[1] == "45°"
-    tool.click(Vec2(10, 9.2))
+    assert tool.preview_label(Vec2(10, -9.2))[1] == "45°"
+    tool.click(Vec2(10, -9.2))
     moved = doc.entities[0]
     assert isinstance(moved, Polyline)
-    p = moved.vertices[1][0]  # (40, 0) um 45° gedreht
-    assert p.distance_to(Vec2.from_polar(40, 45)) < 1e-6
+    p = moved.vertices[1][0]  # (40, 0) um 45° im Uhrzeigersinn gedreht
+    assert p.distance_to(Vec2.from_polar(40, -45)) < 1e-6
     dp.escape()
 
 

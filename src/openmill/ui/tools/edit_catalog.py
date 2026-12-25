@@ -123,9 +123,17 @@ def soft_snap_angle(deg: float) -> float:
     return deg
 
 
+def clockwise_deg(c: Vec2, p: Vec2) -> float:
+    """Winkel von c nach p, 0° = rechts, im Uhrzeigersinn steigend (Erik, Video 4)."""
+    return soft_snap_angle(-(p - c).angle_deg())
+
+
 class RotateTool(StepTool):
     """Drehen mit Hilfslinien: waagerechte Bezugslinie, Linie zum Zeiger, Winkelbogen
-    und Winkelanzeige; der Winkel rastet sanft alle 45° ein (Erik, Video 25.12.)."""
+    und Winkelanzeige; der Winkel rastet sanft alle 45° ein (Erik, Video 25.12.).
+
+    Erik (Video 4, 25.12.): der Winkel steigt im Uhrzeigersinn, auch bei der Eingabe.
+    """
 
     def _angle(self, cursor: Vec2) -> float | None:
         if len(self.values) != 1:
@@ -133,7 +141,7 @@ class RotateTool(StepTool):
         c = _pt(self.values, 0)
         if c.distance_to(cursor) < EPS:
             return None
-        return soft_snap_angle((cursor - c).angle_deg())
+        return clockwise_deg(c, cursor)
 
     def preview(self, cursor: Vec2) -> list[Entity]:
         shapes = super().preview(cursor)
@@ -145,10 +153,10 @@ class RotateTool(StepTool):
         layer = self.ctx.layer
         guides: list[Entity] = [
             Line("hilfe_0", layer, c, Vec2(c.x + r, c.y)),
-            Line("hilfe_w", layer, c, Vec2.from_polar(r, ang, c)),
+            Line("hilfe_w", layer, c, Vec2.from_polar(r, -ang, c)),
         ]
         if 0.5 < ang < 359.5:
-            guides.append(Arc("hilfe_b", layer, c, r * 0.35, 0.0, ang))
+            guides.append(Arc("hilfe_b", layer, c, r * 0.35, 360.0 - ang, 360.0))
         return shapes + guides
 
     def preview_label(self, cursor: Vec2) -> tuple[Vec2, str] | None:
@@ -161,7 +169,7 @@ class RotateTool(StepTool):
 
 def _rotate(ctx: ToolContext) -> Tool:
     def build(v: Values, _layer: str) -> Edit:
-        m = Affine2.rotate(_num(v, 1), _pt(v, 0))
+        m = Affine2.rotate(-_num(v, 1), _pt(v, 0))
         src = _selected(ctx)
         return Edit([e.id for e in src], [edit.transform(e, m) for e in src])
 
@@ -171,7 +179,7 @@ def _rotate(ctx: ToolContext) -> Tool:
         [
             Step("point", texts.P_ROTATE_CENTER),
             Step("number", texts.P_ROTATE_ANGLE,
-                 from_point=lambda v, p: soft_snap_angle((p - _pt(v, 0)).angle_deg())),
+                 from_point=lambda v, p: clockwise_deg(_pt(v, 0), p)),
         ],
         build,
         finish_after=True,

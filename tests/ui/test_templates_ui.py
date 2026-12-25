@@ -31,7 +31,7 @@ def square(w: MainWindow) -> str:
 
 def test_templates_listed_and_searchable(window: MainWindow) -> None:
     panel = window.templates_panel
-    assert panel.tree.topLevelItemCount() == 3  # Taschen komplett, Schruppen, Schlichten
+    assert panel.tree.topLevelItemCount() == 2  # Tasche, Schlichten
     panel.search.setText("d06 t07")
     names = [panel.tree.topLevelItem(i).child(k).text(0)  # type: ignore[union-attr]
              for i in range(panel.tree.topLevelItemCount())
@@ -43,7 +43,9 @@ def test_apply_template_creates_operations(window: MainWindow) -> None:
     sq = square(window)
     window.canvas.set_selection({sq})
     panel = window.templates_panel
-    panel.select("Tasche D10 + D06 T20")
+    panel.select("Tasche D10 T20 AM0.5")
+    panel.apply_button.click()
+    panel.select("Schlichten D06 T20")
     panel.apply_button.click()
     ops = window.project.operations
     assert [o.type for o in ops] == ["pocket", "profile"]
@@ -107,7 +109,8 @@ def test_open_edit_and_rename_template(window: MainWindow) -> None:
 
 def test_new_and_copy_template(window: MainWindow) -> None:
     dialog = window.template_dialog(None)
-    dialog.accept()  # leer: bleibt offen (Hinweis), kein Ergebnis
+    dialog.name.setText("")
+    dialog.accept()  # ohne Namen: bleibt offen (Hinweis), kein Ergebnis
     assert dialog.template is None
     copy = window.copy_template("Schlichten D06 T07")
     assert copy is not None and copy.name == "Schlichten D06 T07 (Kopie)"

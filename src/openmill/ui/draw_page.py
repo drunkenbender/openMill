@@ -14,6 +14,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QCheckBox,
     QDoubleSpinBox,
     QGridLayout,
     QHBoxLayout,
@@ -32,7 +33,7 @@ from openmill.ui.canvas import Canvas
 from openmill.ui.icons import icon, short_label
 from openmill.ui.ruler import Ruler, RulerCorner
 from openmill.ui.snap_bar import SnapBar
-from openmill.ui.tools.base import GatherTool, ToolContext, ToolSpec
+from openmill.ui.tools.base import GatherTool, Tool, ToolContext, ToolSpec
 from openmill.ui.tools.catalog import GROUPS, TOOLS, tool_by_key
 from openmill.ui.tools.edit_catalog import InstantTool
 from openmill.ui.wire_view import WireView3D
@@ -139,11 +140,14 @@ class DrawPage(QWidget):
         self.keep_originals.setObjectName("keep_originals")
         self.keep_originals.setCheckable(True)
         self.keep_originals.setToolTip(texts.KEEP_ORIGINALS_TIP)
-        self.scale_locked = QAction(icon("rel_lock"), texts.SCALE_LOCK, self)
+        # Erik (Video 4, 25.12.): kein großer Knopf im Menüband, sondern ein
+        # Häkchen unten in der Eingabeleiste, nur solange Skalieren läuft.
+        self.scale_locked = QCheckBox(texts.SCALE_LOCK)
         self.scale_locked.setObjectName("scale_locked")
-        self.scale_locked.setCheckable(True)
         self.scale_locked.setChecked(True)
         self.scale_locked.setToolTip(texts.SCALE_LOCK_TIP)
+        self.scale_locked.hide()
+        self.scale_locked.toggled.connect(self._scale_lock_toggled)
         self.corner_radius = QDoubleSpinBox()
         self.corner_radius.setObjectName("corner_radius")
         self.corner_radius.setPrefix("R ")
@@ -196,6 +200,7 @@ class DrawPage(QWidget):
         row.addWidget(self.prompt_label)
         row.addWidget(self.input, 1)
         row.addWidget(ok)
+        row.addWidget(self.scale_locked)
         row.addSpacing(6)
         row.addWidget(QLabel(texts.INPUT_X))
         row.addWidget(self.x_edit)
@@ -260,6 +265,13 @@ class DrawPage(QWidget):
         self.canvas.set_tool(tool)
         self._update_prompt()
         self.input.setFocus()
+
+    def start_custom(self, tool: Tool) -> None:
+        """Eigenen Befehl starten, der nicht im Menüband steht (z. B. Frässeite)."""
+        self.activated.emit()
+        self.current_spec = None
+        self.canvas.set_tool(tool)
+        self._update_prompt()
 
     def set_3d(self, on: bool) -> None:
         """Zeichenbereich als 3D-Drahtmodell zeigen (True) oder wieder 2D."""
@@ -369,8 +381,18 @@ class DrawPage(QWidget):
         self.input.setFocus()
         self.input.insert(text)
 
+    def _scale_lock_toggled(self, _on: bool) -> None:
+        """Häkchen während Skalieren geändert: Befehl mit neuer Abfrage neu starten."""
+        spec = self.current_spec
+        if spec is not None and spec.key == "scale" and not isinstance(
+                self.canvas.tool, GatherTool) and self.canvas.tool is not None:
+            self._run(spec)
+
     def _update_prompt(self) -> None:
         tool = self.canvas.tool
+        spec = self.current_spec
+        self.scale_locked.setVisible(
+            tool is not None and spec is not None and spec.key == "scale")
         if tool is None:
             self.prompt_label.setText(f"<b>{texts.TOOL_SELECT}</b>")
             self.prompt_label.setToolTip(texts.PROMPT_SELECT)

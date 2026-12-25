@@ -1,95 +1,145 @@
-"""Frässeite festlegen (wie alphaCAM „Werkzeug Orientierung“, Erik Video 3, 25.12.2026).
+"""Frässeite festlegen (wie alphaCAM „Werkzeug Orientierung“).
 
-Geschlossene Konturen: außen, innen oder auf der Linie, im oder gegen den
-Uhrzeigersinn. Offene Linien: links, rechts oder auf der Linie, in oder
-gegen die Zeichenrichtung. Neue Konturbearbeitungen und Vorlagen übernehmen
-diese Einstellung.
+Erik (Video 4, 25.12.2026): Das Fenster öffnet sich ohne vorherige Auswahl
+und bleibt offen. Es hat einen Bereich für offene Geometrien (links, Mitte,
+rechts) und einen für geschlossene Konturen (außen, innen), jeweils mit der
+Richtung im oder gegen den Uhrzeigersinn. Jede Geometrie, die man bei offenem
+Fenster anklickt, bekommt die Einstellung ihres Bereichs. Ist „Wechsel“
+angehakt, dreht ein Klick nur die Fräsrichtung der Geometrie um; die Seite
+bleibt.
+
+Intern wird weiter Gleichlauf/Gegenlauf gespeichert (rechtslaufende Spindel):
+außen im Uhrzeigersinn = Gleichlauf, innen im Uhrzeigersinn = Gegenlauf.
+Für offene Geometrien gilt links wie außen, rechts wie innen.
 """
 
 from __future__ import annotations
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QCheckBox,
     QDialog,
-    QDialogButtonBox,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
+    QPushButton,
     QRadioButton,
     QVBoxLayout,
     QWidget,
 )
 
-from openmill.cam.operations import DIRECTIONS
 from openmill.ui import texts
 
+CLOSED_SIDES = ("outside", "inside")
+OPEN_SIDES = ("left", "on", "right")
+SENSES = ("cw", "ccw")
 
-class ToolSideDialog(QDialog):
-    """Seite und Fräsrichtung wählen."""
+_LIKE_CLOSED = {"outside": "outside", "inside": "inside", "left": "outside",
+                "right": "inside", "on": "outside"}
 
-    def __init__(self, closed: int, open_: int, current: tuple[str, str] | None,
-                 parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(texts.TSD_TITLE)
-        sides: list[str] = []
-        if closed:
-            sides += ["outside", "inside"]
-        if open_:
-            sides += ["left", "right"]
-        sides.append("on")
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(texts.TSD_INFO.format(closed=closed, open=open_)))
-        side_box = QGroupBox(texts.TSD_SIDE)
-        side_col = QVBoxLayout(side_box)
+
+def direction_for(side: str, sense: str) -> str:
+    """Gleichlauf/Gegenlauf aus Seite und Umlaufsinn (cw/ccw)."""
+    climb_is_cw = _LIKE_CLOSED.get(side, "outside") == "outside"
+    return "climb" if (sense == "cw") == climb_is_cw else "conventional"
+
+
+def sense_for(side: str, direction: str) -> str:
+    """Umlaufsinn (cw/ccw) aus Seite und Gleichlauf/Gegenlauf."""
+    climb_is_cw = _LIKE_CLOSED.get(side, "outside") == "outside"
+    return "cw" if (direction == "climb") == climb_is_cw else "ccw"
+
+
+def flipped(direction: str) -> str:
+    return "conventional" if direction == "climb" else "climb"
+
+
+class _Section(QGroupBox):
+    """Seite + Umlaufsinn für eine Art Geometrie."""
+
+    def __init__(self, title: str, sides: tuple[str, ...], prefix: str) -> None:
+        super().__init__(title)
+        self.setObjectName(f"tsd_{prefix}")
+        col = QVBoxLayout(self)
+        col.addWidget(QLabel(texts.TSD_SIDE))
         self.side_group = QButtonGroup(self)
         self.side_buttons: dict[str, QRadioButton] = {}
+        row = QHBoxLayout()
         for key in sides:
-            b = QRadioButton(texts.SIDE_NAMES[key])
-            b.setObjectName(f"tsd_side_{key}")
+            b = QRadioButton(texts.TSD_SIDE_NAMES[key])
+            b.setObjectName(f"tsd_{prefix}_side_{key}")
             self.side_group.addButton(b)
-            side_col.addWidget(b)
+            row.addWidget(b)
             self.side_buttons[key] = b
-            b.toggled.connect(self._update)
-        layout.addWidget(side_box)
-        dir_box = QGroupBox(texts.TSD_DIRECTION)
-        dir_col = QVBoxLayout(dir_box)
-        self.dir_group = QButtonGroup(self)
-        self.dir_buttons: dict[str, QRadioButton] = {}
-        for key in DIRECTIONS:
-            b = QRadioButton()
-            b.setObjectName(f"tsd_dir_{key}")
-            self.dir_group.addButton(b)
-            dir_col.addWidget(b)
-            self.dir_buttons[key] = b
-        layout.addWidget(dir_box)
-        self.hint = QLabel()
-        self.hint.setWordWrap(True)
-        self.hint.setStyleSheet("color: #6b7280")
-        layout.addWidget(self.hint)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
-        side, direction = current if current is not None else (sides[0], "climb")
-        self.side_buttons.get(side, self.side_buttons[sides[0]]).setChecked(True)
-        self.dir_buttons[direction if direction in self.dir_buttons else "climb"].setChecked(True)
-        self._update()
+        row.addStretch(1)
+        col.addLayout(row)
+        col.addWidget(QLabel(texts.TSD_DIRECTION))
+        self.sense_group = QButtonGroup(self)
+        self.sense_buttons: dict[str, QRadioButton] = {}
+        row = QHBoxLayout()
+        for key in SENSES:
+            b = QRadioButton(texts.TSD_SENSE_NAMES[key])
+            b.setObjectName(f"tsd_{prefix}_dir_{key}")
+            self.sense_group.addButton(b)
+            row.addWidget(b)
+            self.sense_buttons[key] = b
+        row.addStretch(1)
+        col.addLayout(row)
+        self.side_buttons[sides[0]].setChecked(True)
+        self.sense_buttons["cw"].setChecked(True)
 
     def side(self) -> str:
         return next(k for k, b in self.side_buttons.items() if b.isChecked())
 
-    def direction(self) -> str:
-        return next(k for k, b in self.dir_buttons.items() if b.isChecked())
+    def sense(self) -> str:
+        return next(k for k, b in self.sense_buttons.items() if b.isChecked())
+
+    def choice(self) -> tuple[str, str]:
+        side = self.side()
+        return side, direction_for(side, self.sense())
 
     def set_choice(self, side: str, direction: str) -> None:
-        self.side_buttons[side].setChecked(True)
-        self.dir_buttons[direction].setChecked(True)
+        if side in self.side_buttons:
+            self.side_buttons[side].setChecked(True)
+            self.sense_buttons[sense_for(side, direction)].setChecked(True)
 
-    def _update(self) -> None:
-        if not any(b.isChecked() for b in self.side_buttons.values()):
-            return
-        side = self.side()
-        for key, b in self.dir_buttons.items():
-            sense = texts.DIRECTION_SENSE.get((side, key), "")
-            b.setText(f"{sense[:1].upper()}{sense[1:]}  ({texts.DIRECTION_NAMES[key]})")
-        self.hint.setText(texts.SIDE_HINTS.get(side, ""))
+
+class ToolSideDialog(QDialog):
+    """Nicht blockierendes Fenster: Einstellungen für offene und geschlossene Geometrien."""
+
+    apply_selection = Signal()
+    """„Auf Auswahl anwenden“ gedrückt."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("tool_side_dialog")
+        self.setWindowTitle(texts.TSD_TITLE)
+        self.setModal(False)
+        layout = QVBoxLayout(self)
+        info = QLabel(texts.TSD_INFO)
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.open_section = _Section(texts.TSD_OPEN, OPEN_SIDES, "open")
+        self.closed_section = _Section(texts.TSD_CLOSED, CLOSED_SIDES, "closed")
+        layout.addWidget(self.open_section)
+        layout.addWidget(self.closed_section)
+        self.toggle = QCheckBox(texts.TSD_TOGGLE)
+        self.toggle.setObjectName("tsd_toggle")
+        self.toggle.setToolTip(texts.TSD_TOGGLE_TIP)
+        layout.addWidget(self.toggle)
+        buttons = QHBoxLayout()
+        apply = QPushButton(texts.TSD_APPLY_SELECTION)
+        apply.setObjectName("tsd_apply")
+        apply.clicked.connect(self.apply_selection)
+        close = QPushButton(texts.TSD_CLOSE)
+        close.setObjectName("tsd_close")
+        close.clicked.connect(self.close)
+        buttons.addWidget(apply)
+        buttons.addStretch(1)
+        buttons.addWidget(close)
+        layout.addLayout(buttons)
+
+    def choice_for(self, closed: bool) -> tuple[str, str]:
+        """(Seite, Gleichlauf/Gegenlauf) für eine offene bzw. geschlossene Geometrie."""
+        return (self.closed_section if closed else self.open_section).choice()

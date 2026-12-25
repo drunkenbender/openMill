@@ -126,6 +126,16 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.12 (Erik, viertes Video 25.12.2026): „X/Y verriegeln“ fürs Skalieren
+ist ein Häkchen unten in der Eingabeleiste (nur während Skalieren). Der
+Drehwinkel zählt im Uhrzeigersinn, auch bei der Eingabe. „Frässeite“ öffnet
+ohne Auswahl ein Fenster mit Bereichen für offene Geometrien (links/Mitte/rechts)
+und geschlossene Konturen (außen/innen), jeweils im/gegen den Uhrzeigersinn;
+angeklickte Geometrien bekommen die Einstellung, „Wechsel“ dreht nur die
+Richtung um. Vorlagen: nur noch „Tasche“ und „Schlichten“, Fräserdurchmesser,
+Frästiefe und Aufmaß direkt im Fenster; „Speichern“ legt eine neue Vorlage an,
+„Überschreiben“ ersetzt die geöffnete.
+
 Ab 0.9.11 (Erik, drittes Video 25.12.2026): Eingabeleiste mit fester Breite,
 links nur der Befehl, im Eingabefeld steht, was verlangt wird. Fenster lässt
 sich bis ca. 1130 Pixel verkleinern. Drehen zeigt Bezugslinie, Winkelbogen und

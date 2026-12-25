@@ -35,11 +35,13 @@ def test_default_templates_load() -> None:
     templates = load_templates(default_data_dir() / "templates.json")
     names = {t.name for t in templates}
     assert "Schlichten D06 T07" in names
-    assert "Schruppen D10 T05 AM0.5" in names
-    full = next(t for t in templates if t.name == "Tasche D10 + D06 T20")
-    assert [s.op.type for s in full.steps] == ["pocket", "profile"]
-    assert full.steps[0].op.stock_to_leave == 0.5
-    assert full.steps[1].op.side == "inside"
+    assert "Tasche D10 T05 AM0.5" in names
+    assert not any(t.group == "Taschen komplett" for t in templates)  # Erik, Video 4
+    pocket = next(t for t in templates if t.name == "Tasche D10 T20 AM0.5")
+    assert [s.op.type for s in pocket.steps] == ["pocket"]
+    assert pocket.steps[0].op.stock_to_leave == 0.5
+    finish = next(t for t in templates if t.name == "Schlichten D06 T20")
+    assert finish.steps[0].op.side == "inside"
 
 
 def test_find_tool_by_diameter_prefers_lowest_number() -> None:

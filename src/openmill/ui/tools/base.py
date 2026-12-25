@@ -473,6 +473,45 @@ class GatherTool(Tool):
         return True
 
 
+class PickTool(Tool):
+    """Elemente einzeln anklicken, jeder Klick ruft ``on_pick`` (z. B. Frässeite).
+
+    Rechte Maustaste oder Esc beendet und ruft ``on_end``.
+    """
+
+    def __init__(self, ctx: ToolContext, title: str, prompt: str,
+                 on_pick: Callable[[str], None], on_end: Callable[[], object]) -> None:
+        super().__init__(ctx)
+        self.title = title
+        self._prompt = prompt
+        self._on_pick = on_pick
+        self._on_end = on_end
+
+    def prompt(self) -> str:
+        return self._prompt
+
+    def expects(self) -> StepKind:
+        return "pick"
+
+    def click(self, p: Vec2) -> None:
+        hit = pick(self.ctx.doc.selectable_entities(), p, self.ctx.pick_tol)
+        if hit is None:
+            self.ctx.message(texts.ERR_NOTHING_PICKED)
+            return
+        self._on_pick(hit.id)
+
+    def enter_text(self, text: str) -> None:
+        if text.strip():
+            self.ctx.message(texts.ERR_NEED_PICK)
+
+    def back(self) -> bool:
+        self._on_end()
+        return False
+
+    def cancel(self) -> None:
+        self._on_end()
+
+
 @dataclass(frozen=True, slots=True)
 class ToolSpec:
     """Eintrag im Werkzeugmenü."""

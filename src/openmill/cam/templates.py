@@ -140,6 +140,35 @@ def load_templates(path: Path) -> list[Template]:
     return out
 
 
+def migrate_templates(templates: list[Template]) -> list[Template] | None:
+    """Alte Vorgaben auf den Stand von Eriks Video 4 (25.12.) bringen.
+
+    „Taschen komplett“ (Tasche + Schlichten in einem) fällt weg, „Schruppen“
+    heißt jetzt „Tasche“. Eigene Vorlagen bleiben unberührt. None = nichts zu tun.
+    """
+    out: list[Template] = []
+    changed = False
+    for t in templates:
+        if t.group == "Taschen komplett" and t.name.startswith("Tasche D10 + D06 T"):
+            changed = True
+            continue
+        if t.group == "Schruppen":
+            name = "Tasche" + t.name[len("Schruppen"):] if t.name.startswith(
+                "Schruppen") else t.name
+            t = replace(t, name=name, group="Tasche")
+            changed = True
+        out.append(t)
+    if not changed:
+        return None
+    seen: set[str] = set()
+    unique = []
+    for t in out:
+        if t.name not in seen:
+            seen.add(t.name)
+            unique.append(t)
+    return unique
+
+
 def save_templates(path: Path, templates: Iterable[Template]) -> None:
     """Vorlagen nach ``templates.json`` schreiben."""
     write_json(path, {

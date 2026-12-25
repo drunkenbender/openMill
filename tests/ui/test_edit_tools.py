@@ -48,7 +48,7 @@ def test_copy_and_rotate() -> None:
     assert len(doc.entities) == 4
     rot, _ = make("rotate", doc, selection=["v"])
     rot.enter_text("0,0")
-    rot.enter_text("90")
+    rot.enter_text("-90")  # + im Uhrzeigersinn (Erik, Video 4)
     v = doc.find("v")
     assert isinstance(v, Line) and v.p1.almost_equal(Vec2(10, 0))
 
