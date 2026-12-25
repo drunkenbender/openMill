@@ -225,6 +225,9 @@ class MainWindow(QMainWindow):
         }, self.project_info)
         self.tabs.addTab(_scrollable(self.backstage), texts.PAGE_BACKSTAGE)
         self.tabs.setCurrentIndex(DRAW_TAB)  # Zeichnen ist der Hauptarbeitsplatz
+        # Erik (Video 3, 25.12.): Fenster ließ sich nicht verkleinern. Feste
+        # Mindestbreiten statt der (unter Windows breiteren) Inhaltsbreiten.
+        self.tabs.setMinimumWidth(480)
         self.setCentralWidget(self.tabs)
 
         self.layers_panel = LayersPanel(self.project.document)
@@ -1025,6 +1028,7 @@ class MainWindow(QMainWindow):
         self.machine_warning.setSizePolicy(QSizePolicy.Policy.Preferred,
                                            QSizePolicy.Policy.Preferred)
         bar.addPermanentWidget(self.machine_warning)
+        bar.setMinimumWidth(400)
         self.status_buttons: dict[str, QToolButton] = {}
         snaps = self.draw_page.snap_bar.actions_by_name
         for key, text in (("grid", texts.STATUS_SNAP), ("ortho", texts.STATUS_ORTHO),
