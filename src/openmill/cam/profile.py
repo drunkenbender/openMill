@@ -172,16 +172,19 @@ def compute_profile(
                     "Anfahrbewegung passt nicht in die Kontur; es wird direkt angefahren."
                 )
                 lead_in = lead_out = None
+        # Erik (Video 5, 25.12.): Das Anfahren läuft in der Luft (Sicherheitsebene);
+        # eingetaucht wird erst am ersten Punkt der Kontur, wo Material abgetragen
+        # wird. Ebenso wird am Konturende erst hochgefahren, dann abgefahren.
         start = lead_in.start if lead_in else segs[0].start
         b.rapid(start.x, start.y, op.safe_z)
         b.rapid_z(clear_z)
         prev = top
         for z in levels:
+            if lead_in:
+                b.segment(lead_in, clear_z, c.feed_xy)
             if b.z > prev + 1.0:  # über bereits gefrästem Bereich: im Eilgang bis knapp darüber
                 b.rapid_z(min(b.z, prev + 1.0))
             b.feed_z(z, c.feed_z)
-            if lead_in:
-                b.segment(lead_in, z, c.feed_xy)
             use_tabs = closed and op.tabs.count > 0 and z < tab_top - EPS
             if use_tabs:
                 _cut_with_tabs(b, segs, z, tab_top, op, tool, c)
@@ -189,7 +192,8 @@ def compute_profile(
                 for s in segs:
                     b.segment(s, z, c.feed_xy)
             if lead_out:
-                b.segment(lead_out, z, c.feed_xy)
+                b.rapid_z(clear_z)
+                b.segment(lead_out, clear_z, c.feed_xy)
             prev = z
             if z != levels[-1]:
                 # Geschlossene Kontur ohne An-/Abfahren: Ende = Anfang, also durch die

@@ -342,16 +342,18 @@ class OperationDialog(QDialog):
         else:
             self.geometry_label.hide()
             take.hide()
-        form.addRow(texts.OP_DIRECTION, self.direction)
         if self.op.type == "profile":
-            form.addRow(texts.OP_SIDE, self._watched(self.side, "side"))
-            # Erik (25.12.): Umlaufsinn sichtbar machen (Uhrzeigersinn ↔ Gleich-/Gegenlauf)
-            self.side.currentIndexChanged.connect(self._update_direction_names)
-            self.direction_hint = QLabel()
-            self.direction_hint.setObjectName("op_direction_hint")
-            self.direction_hint.setWordWrap(True)
-            self.direction_hint.setStyleSheet("color: #6b7280")
-            form.addRow("", self.direction_hint)
+            # Erik (Video 5, 25.12.): Seite und Fräsrichtung legt man an der
+            # Geometrie fest (NC-Pfade → Frässeite), nicht hier.
+            self.direction.hide()
+            self.side.hide()
+            note = QLabel(texts.OPD_SIDE_FROM_GEOMETRY)
+            note.setObjectName("op_side_note")
+            note.setWordWrap(True)
+            note.setStyleSheet("color: #6b7280")
+            form.addRow("", note)
+        else:
+            form.addRow(texts.OP_DIRECTION, self.direction)
         self.general_plan = PlanDiagram()
         self.general_plan.set_kind(self.op.type)
         self._watch.focused.connect(self.general_plan.set_highlight)
@@ -362,7 +364,7 @@ class OperationDialog(QDialog):
         side = str(self.side.currentData())
         for i in range(self.direction.count()):
             key = str(self.direction.itemData(i))
-            sense = texts.DIRECTION_SENSE.get((side, key))
+            sense = texts.DIRECTION_SENSE.get((side, key)) if self.op.type == "profile" else None
             name = texts.DIRECTION_NAMES[key]
             self.direction.setItemText(i, f"{name} – {sense}" if sense else name)
         hint = texts.SIDE_HINTS.get(side, "")
@@ -490,7 +492,7 @@ class OperationDialog(QDialog):
 
     def op_from_form(self) -> Operation:
         op = self.op
-        return replace(
+        result = replace(
             op,
             name=self.name.text().strip() or op.name,
             tool=str(self.tool.currentData()),
@@ -508,6 +510,7 @@ class OperationDialog(QDialog):
             entry=Entry(str(self.entry.currentData()), self.entry_radius.value(),
                         self.entry_angle.value()),
         )
+        return result if self.template_mode else self.model.with_tool_side(result)
 
     def apply(self) -> None:
         """Übernehmen und neu berechnen, Fenster bleibt offen."""

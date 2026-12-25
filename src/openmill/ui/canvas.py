@@ -115,6 +115,8 @@ class Canvas(QWidget):
     text_typed = Signal(str)
     """Taste auf der Zeichenfläche getippt: soll in die Eingabezeile."""
     message = Signal(str)
+    pie_requested = Signal(object)
+    """Strg + rechte Maustaste: Kreismenü an dieser Bildschirmstelle (QPoint)."""
     """Meldung für die Statuszeile."""
 
     def __init__(self, doc: Document, parent: QWidget | None = None) -> None:
@@ -311,6 +313,9 @@ class Canvas(QWidget):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             return
         if button == Qt.MouseButton.RightButton:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.pie_requested.emit(event.globalPosition().toPoint())
+                return
             self._right_click()
             return
         if button != Qt.MouseButton.LeftButton:

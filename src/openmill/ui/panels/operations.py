@@ -7,13 +7,12 @@ Update, Löschen und Kopieren. Veraltete Bahnen sind markiert.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QBrush, QColor
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QHeaderView,
     QMenu,
-    QPushButton,
+    QToolBar,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -21,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from openmill.ui import texts
+from openmill.ui.icons import icon
 from openmill.ui.operations_model import (
     STATE_MISSING,
     STATE_NEW,
@@ -55,28 +55,35 @@ class OperationsPanel(QWidget):
         self.tree.itemChanged.connect(self._item_changed)
         self.tree.itemDoubleClicked.connect(self._double_clicked)
         self.tree.currentItemChanged.connect(self._current_item)
-        up = QPushButton(texts.OP_UP)
-        up.setToolTip(texts.OP_UP_TIP)
-        up.clicked.connect(lambda: self._move(-1))
-        down = QPushButton(texts.OP_DOWN)
-        down.setToolTip(texts.OP_DOWN_TIP)
-        down.clicked.connect(lambda: self._move(1))
-        auto = QPushButton(texts.OP_AUTO_ORDER)
-        auto.setToolTip(texts.OP_AUTO_ORDER_TIP)
-        auto.clicked.connect(model.auto_order)
-        update = QPushButton(texts.OP_UPDATE_ALL)
-        update.clicked.connect(model.compute_stale)
-        for b in (up, down):
-            b.setMaximumWidth(36)
-        row = QHBoxLayout()
-        row.addWidget(up)
-        row.addWidget(down)
-        row.addWidget(auto, 1)
+        # Erik (Video 5, 25.12.): alle Knöpfe als Symbolleiste über der Liste –
+        # Reihenfolge, Ändern, Löschen, Neu berechnen.
+        bar = QToolBar()
+        bar.setObjectName("operations_bar")
+        bar.setIconSize(QSize(24, 24))
+        self.bar_actions: dict[str, QAction] = {}
+        for key, icon_key, tip, slot in (
+            ("up", "op_up", texts.OP_UP_TIP, lambda: self._move(-1)),
+            ("down", "op_down", texts.OP_DOWN_TIP, lambda: self._move(1)),
+            ("auto", "op_auto_order", texts.OP_AUTO_ORDER_TIP, model.auto_order),
+            (None, "", "", None),
+            ("edit", "edit_op", texts.OP_EDIT, self._edit_current),
+            ("update", "op_update", texts.OP_UPDATE_TIP, self._update_current),
+            ("delete", "delete", texts.OP_DELETE, self._delete_current),
+            (None, "", "", None),
+            ("update_all", "compute_all", texts.OP_UPDATE_ALL, model.compute_stale),
+        ):
+            if key is None:
+                bar.addSeparator()
+                continue
+            action = QAction(icon(icon_key), tip.split("\n")[0], self)
+            action.setObjectName(f"op_bar_{key}")
+            action.setToolTip(tip)
+            action.triggered.connect(slot)
+            bar.addAction(action)
+            self.bar_actions[key] = action
         layout = QVBoxLayout(self)
         layout.setContentsMargins(2, 2, 2, 2)
-        # Erik (Video 22.12.): Reihenfolge-Knöpfe oben, gleich über der Liste
-        layout.addLayout(row)
-        layout.addWidget(update)
+        layout.addWidget(bar)
         layout.addWidget(self.tree, 1)
         model.changed.connect(self.refresh)
         self.refresh()
@@ -165,6 +172,21 @@ class OperationsPanel(QWidget):
         op_id = self.current_id()
         if op_id:
             self.model.move(op_id, delta)
+
+    def _edit_current(self) -> None:
+        op_id = self.current_id()
+        if op_id:
+            self.edit_requested.emit(op_id)
+
+    def _update_current(self) -> None:
+        op_id = self.current_id()
+        if op_id:
+            self.model.compute(op_id)
+
+    def _delete_current(self) -> None:
+        op_id = self.current_id()
+        if op_id:
+            self.model.remove(op_id)
 
     def _context_menu(self, pos: QPoint) -> None:
         item = self.tree.itemAt(pos)

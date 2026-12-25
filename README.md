@@ -126,6 +126,14 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.13 (Erik, fünftes Video 25.12.2026): Leiste „Bearbeitungen“ hat oben
+Symbolknöpfe (hoch, runter, Reihenfolge automatisch, Ändern, Neu berechnen,
+Löschen, Alle neu berechnen). Im Konturfenster fehlen Seite und Fräsrichtung;
+sie kommen von der Geometrie (NC-Pfade → Frässeite). Konturen werden in der
+Luft angefahren (Anfahrbogen auf der Sicherheitsebene), eingetaucht wird erst
+am Konturanfang; abgefahren wird nach dem Hochfahren. Strg + rechte Maustaste
+öffnet ein Kreismenü mit allen Reitern und ihren Befehlen.
+
 Ab 0.9.12 (Erik, viertes Video 25.12.2026): „X/Y verriegeln“ fürs Skalieren
 ist ein Häkchen unten in der Eingabeleiste (nur während Skalieren). Der
 Drehwinkel zählt im Uhrzeigersinn, auch bei der Eingabe. „Frässeite“ öffnet

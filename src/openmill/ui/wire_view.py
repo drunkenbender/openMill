@@ -325,6 +325,9 @@ class WireView3D(QWidget):
                 self._drag = pos
             return
         if button == Qt.MouseButton.RightButton:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                canvas.pie_requested.emit(event.globalPosition().toPoint())
+                return
             canvas._right_click()
             self.update()
             return

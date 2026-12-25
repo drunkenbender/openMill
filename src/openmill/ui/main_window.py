@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QEvent, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QEvent, QPoint, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -81,6 +81,7 @@ from openmill.ui.panels.machine_tree import MachineTree
 from openmill.ui.panels.operations import OperationsPanel
 from openmill.ui.panels.properties import PropertiesPanel
 from openmill.ui.panels.templates import TemplatesPanel
+from openmill.ui.pie_menu import PieMenu
 from openmill.ui.project_page import ProjectPage
 from openmill.ui.ribbon import Ribbon, Small, Variants
 from openmill.ui.shortcuts import load_keys, save_keys
@@ -319,7 +320,7 @@ class MainWindow(QMainWindow):
         sk = QKeySequence.StandardKey
         self.classic_menu = self.menuBar()
         """Alte Menüleiste: nur noch Halter der Aktionen, ausgeblendet (Erik, 24.12.)."""
-        file_menu = self.menuBar().addMenu(texts.MENU_FILE)
+        file_menu = self.file_menu = self.menuBar().addMenu(texts.MENU_FILE)
         self.new_action = self._action(texts.ACTION_NEW, self.new_project, sk.New, "new")
         self.open_action = self._action(texts.ACTION_OPEN, self.open_project, sk.Open, "open")
         self.save_action = self._action(texts.ACTION_SAVE, self.save, sk.Save, "save")
@@ -683,6 +684,15 @@ class MainWindow(QMainWindow):
     def selected_geometry(self) -> list[str]:
         """Gewählte Elemente der Zeichnung in Zeichnungsreihenfolge."""
         return [e.id for e in self.project.document.entities if e.id in self.canvas.selected]
+
+    def open_pie_menu(self, global_pos: QPoint) -> PieMenu:
+        """Kreismenü mit allen Reitern (Strg + rechte Maustaste, Erik Video 5)."""
+        file_actions = [a for a in self.file_menu.actions() if not a.isSeparator()]
+        menu = PieMenu(self.ribbon, {"file": [(texts.RIBBON_FILE, file_actions)]}, self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.pie_menu = menu
+        menu.open_at(global_pos)
+        return menu
 
     def edit_tool_side(self) -> ToolSideDialog:
         """Fenster „Frässeite“ öffnen; angeklickte Geometrien bekommen die Einstellung.
@@ -1119,6 +1129,7 @@ class MainWindow(QMainWindow):
         self.backstage.back_requested.connect(self.leave_backstage)
         self.machine_tree.open_requested.connect(self.show_machine)
         self.store.tools_changed.connect(self._show_setup)
+        self.canvas.pie_requested.connect(self.open_pie_menu)
         self.templates_panel.apply_requested.connect(self.apply_template)
         self.templates_panel.save_requested.connect(self.save_template)
         self.templates_panel.delete_requested.connect(self.delete_template)

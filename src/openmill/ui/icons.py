@@ -95,6 +95,10 @@ ICONS: dict[str, str] = {
     "pocket": "openmill/pocket",
     "profile": "openmill/profile",
     "compute_all": "openmill/compute_all",
+    "op_up": "openmill/op_up",
+    "op_down": "openmill/op_down",
+    "op_auto_order": "openmill/op_auto_order",
+    "op_update": "openmill/op_update",
     "simulation": "openmill/simulation",
     "gcode": "openmill/gcode",
     # Menüband, Seitenleiste, Ansicht
