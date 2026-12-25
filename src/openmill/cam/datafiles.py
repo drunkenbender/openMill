@@ -14,6 +14,7 @@ Aufbau des Benutzerordners::
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -57,16 +58,50 @@ LEGACY_DEFAULTS: dict[str, dict[str, Any]] = {
 geändert), wird sie durch die neue Vorgabe ersetzt."""
 
 
+LEGACY_FILES: dict[str, list[dict[str, Any]]] = {
+    # bis 0.9.3: Maschine nur als Platzhalter (alles 0)
+    "machines/haas.json": [{
+        "format_version": 1, "id": "haas", "name": "Haas (Modell eintragen)",
+        "travel": {"x": [0, 0], "y": [0, 0], "z": [0, 0]},
+        "max_rpm": 0, "max_feed": 0, "rapid_feed": 0,
+        "tool_changer": {"slots": 0, "command": "T{n} M06"},
+        "work_offsets": ["G54", "G55", "G56", "G57", "G58", "G59"], "safe_z": 50.0,
+        "retract": "G53 G49 Z0.", "postprocessor": "haas_alphacam.j2", "arc_mode": "IJ",
+        "decimals": 3, "program_number_digits": 5,
+    }],
+    # bis 0.9.3: ohne Schaumstoff
+    "materials.json": [{"format_version": 1, "materials": [
+        {"name": "MDF", "cutting_speed": 350.0, "plunge_factor": 0.3},
+        {"name": "Sperrholz", "cutting_speed": 300.0, "plunge_factor": 0.3},
+        {"name": "Weichholz", "cutting_speed": 300.0, "plunge_factor": 0.3},
+        {"name": "Hartholz", "cutting_speed": 250.0, "plunge_factor": 0.25},
+        {"name": "Kunststoff (POM, PE)", "cutting_speed": 250.0, "plunge_factor": 0.3},
+        {"name": "Aluminium", "cutting_speed": 150.0, "plunge_factor": 0.2},
+    ]}],
+}
+"""Ganze Inhalte früherer Vorgabedateien: unverändert gebliebene werden ersetzt."""
+
+LEGACY_HASHES: dict[str, list[str]] = {
+    # bis 0.9.3: Vorlagen im Gleichlauf (Erik will Gegenlauf, Video 22.12.)
+    "templates.json": ["1751ef0bdf8944b56d3fdef3413d546b9743149f8aa335e1aa98c86dac995941"],
+}
+"""Wie :data:`LEGACY_FILES`, aber als SHA-256 des JSON-Inhalts (für große Dateien)."""
+
+
+def json_hash(data: Any) -> str:
+    """Prüfsumme eines JSON-Inhalts (unabhängig von Formatierung und Reihenfolge)."""
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def _update_untouched(default: Path, target: Path, src: Path) -> None:
-    old = LEGACY_DEFAULTS.get(default.relative_to(src).as_posix())
-    if old is None:
-        return
+    key = default.relative_to(src).as_posix()
+    old = LEGACY_DEFAULTS.get(key)
     try:
         new = json.loads(default.read_text(encoding="utf-8"))
         current = json.loads(target.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
-    if current == {**new, **old}:
+    if (old is not None and current == {**new, **old}) or current in LEGACY_FILES.get(key, []):
         shutil.copyfile(default, target)
 
 

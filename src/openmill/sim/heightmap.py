@@ -37,6 +37,28 @@ class Heightmap:
     z: np.ndarray
     top: float
     bottom: float
+    owner: np.ndarray | None = None
+    """Werkzeugnummer, die jede Zelle zuletzt bearbeitet hat (0 = unberührt) – für die
+    Farben je Werkzeug in der 3D-Simulation."""
+    dirty: list[int] | None = None
+    """Geänderter Bereich seit dem letzten :meth:`take_dirty` als [r0, r1, c0, c1]."""
+
+    def __post_init__(self) -> None:
+        if self.owner is None:
+            self.owner = np.zeros(self.z.shape, dtype=np.uint8)
+
+    def mark(self, r0: int, r1: int, c0: int, c1: int) -> None:
+        """Bereich als geändert merken."""
+        d = self.dirty
+        if d is None:
+            self.dirty = [r0, r1, c0, c1]
+        else:
+            self.dirty = [min(d[0], r0), max(d[1], r1), min(d[2], c0), max(d[3], c1)]
+
+    def take_dirty(self) -> list[int] | None:
+        """Geänderten Bereich abholen und zurücksetzen."""
+        d, self.dirty = self.dirty, None
+        return d
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -94,6 +116,8 @@ class Simulator:
     plunges: list[Collision] = field(init=False, default_factory=list)
     """Senkrechtes Eintauchen (Vorschub nur in Z) in noch vorhandenes Material."""
     unknown_tools: set[int] = field(init=False, default_factory=set)
+    rest: list[tuple[float, float, float]] = field(init=False, default_factory=list)
+    """Noch zu fahrende Punkte der angefangenen Bewegung (für langsames Abspielen)."""
 
     def __post_init__(self) -> None:
         self.reset()
@@ -106,6 +130,7 @@ class Simulator:
         self.collisions = []
         self.plunges = []
         self.unknown_tools = set()
+        self.rest = []
 
     @property
     def done(self) -> bool:
@@ -114,6 +139,10 @@ class Simulator:
     def step(self, count: int = 1) -> int:
         """Bis zu ``count`` Einträge abarbeiten; liefert die Zahl der Bewegungen."""
         motions = 0
+        if self.rest and count > 0:  # angefangene Bewegung zu Ende fahren
+            self._walk(math.inf)
+            motions += 1
+            count -= 1
         while count > 0 and not self.done:
             m = self.moves[self.index]
             if isinstance(m, ToolChange):
@@ -128,6 +157,66 @@ class Simulator:
                 count -= 1
             self.index += 1
         return motions
+
+    def advance(self, budget: float, rapid_factor: float = 0.2) -> None:
+        """Etwa ``budget`` mm Weg fahren, auch mitten in eine Bewegung hinein.
+
+        Eilgänge zählen mit ``rapid_factor`` (sie laufen sichtbar schneller).
+        So fährt das Werkzeug beim langsamen Abspielen gleichmäßig statt in
+        Sprüngen von Bewegung zu Bewegung (Erik, Video 22.12.).
+        """
+        while budget > 1e-9 and not self.done:
+            if not self.rest:
+                m = self.moves[self.index]
+                if not isinstance(m, (Rapid, Linear, ArcXY)) or self.pos is None:
+                    self.step(1)
+                    continue
+                if self._is_plunge(m) or (isinstance(m, Rapid) and rapid_factor <= 0):
+                    self.step(1)
+                    continue
+                start = self.pos
+                end = (m.x, m.y, m.z)
+                pts = arc_points(start, m, self.cell) if isinstance(m, ArcXY) else [start, end]
+                self.rest = pts[1:]
+            factor = rapid_factor if isinstance(self.moves[self.index], Rapid) else 1.0
+            used = self._walk(budget / max(factor, 1e-6))
+            budget -= max(used * factor, 1e-3)
+
+    def _walk(self, length: float) -> float:
+        """Auf der angefangenen Bewegung bis zu ``length`` mm weiterfahren; liefert den Weg."""
+        assert self.pos is not None
+        m = self.moves[self.index]
+        rapid = isinstance(m, Rapid)
+        used = 0.0
+        while self.rest and used < length:
+            a, b = self.pos, self.rest[0]
+            d = math.dist(a, b)
+            if used + d <= length:
+                q = b
+                self.rest.pop(0)
+            else:
+                t = (length - used) / d
+                q = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
+                     a[2] + (b[2] - a[2]) * t)
+            hit = cut_segment(self.hm, self.tool, a, q, check=rapid)
+            if hit is not None and rapid and not any(c.index == self.index
+                                                     for c in self.collisions):
+                self.collisions.append(Collision(self.index, *hit))
+            self.pos = q
+            if q is b:
+                used += d
+            else:
+                used = length  # Rest des Takts verbraucht (keine Rundungsschleife)
+                break
+        if not self.rest:
+            self.index += 1
+        return used
+
+    def _is_plunge(self, m: Rapid | Linear | ArcXY) -> bool:
+        assert self.pos is not None
+        return (isinstance(m, Linear)
+                and math.hypot(m.x - self.pos[0], m.y - self.pos[1]) < 1e-6
+                and m.z < self.pos[2] - 1e-6 and self.tool.type != "drill")
 
     def run_to(self, index: int) -> None:
         """Bis vor Eintrag ``index`` rechnen (rückwärts: von vorn)."""
@@ -262,7 +351,12 @@ def cut_segment(
         if worst > COLLISION_TOL:
             row, col = np.unravel_index(int(over.argmax()), over.shape)
             hit = (float(xs[col]), float(ys[row]), float(zc[row, col]), worst)
-    np.minimum(window, zc.astype(np.float32), out=window)
+    lower = zc.astype(np.float32) < window - 1e-4
+    if lower.any():
+        np.minimum(window, zc.astype(np.float32), out=window)
+        assert hm.owner is not None
+        hm.owner[r0:r1, c0:c1][lower] = min(max(tool.number, 1), 255)
+        hm.mark(r0, r1, c0, c1)
     return hit
 
 

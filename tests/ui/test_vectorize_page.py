@@ -37,7 +37,7 @@ def photo(tmp_path: Path) -> Path:
 
 def test_tab_is_vectorize_page(window: MainWindow) -> None:
     assert window.tabs.widget(VECTORIZE_TAB) is window.vectorize_page
-    assert window.tabs.tabText(VECTORIZE_TAB) == texts.TABS[VECTORIZE_TAB]
+    assert window.tabs.tabText(VECTORIZE_TAB) == texts.PAGE_IMAGE
 
 
 def test_load_preview_and_apply(window: MainWindow, photo: Path) -> None:
@@ -144,3 +144,42 @@ def test_missing_image_keeps_placement(
     assert page.image is None
     assert window.project.background_image is not None
     assert window.project.background_image.path == str(photo)
+
+
+def test_pick_color_in_image(window: MainWindow, tmp_path: Path) -> None:
+    """Wie in Aspire: aufs Werkzeug klicken, das Material wird rot eingefärbt."""
+    img = np.full((300, 400, 3), (150, 196, 222), np.uint8)  # beige
+    cv2.circle(img, (200, 150), 60, (150, 92, 64), -1)  # blaues Werkzeug
+    cv2.rectangle(img, (20, 20), (60, 60), (40, 40, 40), -1)  # dunkler Fleck, andere Farbe
+    path = tmp_path / "Zange.png"
+    cv2.imencode(".png", img)[1].tofile(str(path))
+    page = window.vectorize_page
+    assert page.load_file(path)
+    page.start_pick_tool()
+    assert not page.color_box.isHidden() and page.brightness_box.isHidden()
+    assert page.canvas.tool is not None
+    from openmill.image.background import pixel_to_world
+    assert page.bg is not None
+    world = pixel_to_world(page.bg, 300, 200, 150)
+    page.canvas.tool.click(world)
+    assert page.colors == [(150, 92, 64)]
+    page.update_preview()
+    assert len(page.result) == 1  # nur der Kreis, nicht der dunkle Fleck
+    assert page.apply_button.isEnabled()
+    bg_image = page.canvas.background[0]  # type: ignore[index]
+    assert bg_image.pixelColor(200, 150).red() > bg_image.pixelColor(200, 150).blue()
+    page.clear_colors()
+    page.update_preview()
+    assert page.result == [] and page.result_label.text() == texts.VEC_PICK_FIRST
+
+
+def test_even_light_and_border_controls(window: MainWindow, photo: Path) -> None:
+    page = window.vectorize_page
+    assert page.load_file(photo)
+    page.even_check.setChecked(True)
+    page.border_check.setChecked(True)
+    page.noise_spin.setValue(3)
+    p = page.params()
+    assert p.even_light and p.drop_border and p.noise_px == 3
+    page.update_preview()
+    assert len(page.result) == 2

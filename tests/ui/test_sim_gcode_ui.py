@@ -11,7 +11,7 @@ from openmill.core.construct import rectangle
 from openmill.core.vec import Vec2
 from openmill.sim.checks import CheckWarning
 from openmill.ui import texts
-from openmill.ui.main_window import GCODE_TAB, SIM_TAB, MainWindow
+from openmill.ui.main_window import GCODE_TAB, SIM_TAB, MainWindow, page_widget
 
 
 @pytest.fixture
@@ -25,18 +25,18 @@ def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
     yield w
 
 
-def add_pocket(w: MainWindow, x: float = 20, y: float = -80, size: float = 50) -> str:
+def add_pocket(w: MainWindow, x: float = 20, y: float = 30, size: float = 50) -> str:
     sq = rectangle(Vec2(x, y), Vec2(x + size, y + size), w.draw_page.layer_id)
     w.project.document.add(sq)
-    page = w.operations_page
-    page.canvas.set_selection({sq.id})
-    op = page.create_op("pocket")
+    w.canvas.set_selection({sq.id})
+    op = w.new_operation("pocket")
     assert op is not None
+    w.operation_dialog.close()
     return op.id
 
 
 def test_tabs_exist(window: MainWindow) -> None:
-    assert window.tabs.widget(SIM_TAB) is window.simulation_page
+    assert page_widget(window.tabs, SIM_TAB) is window.simulation_page
     assert window.tabs.widget(GCODE_TAB) is window.gcode_page
 
 
@@ -115,7 +115,7 @@ def test_open_file_with_problem_and_click_warning(window: MainWindow, tmp_path: 
     path = tmp_path / "fehler.anc"
     path.write_bytes(
         b"N10 G53 G71\r\nN20 T1 D10\r\nN30 M03 S11000\r\nN40 G00 Z10\r\n"
-        b"N50 G00 X50 Y-50\r\nN60 G00 Z-3\r\nN70 G00 X120\r\nN80 G00 Z10\r\nN90 M30\r\n"
+        b"N50 G00 X50 Y50\r\nN60 G00 Z-3\r\nN70 G00 X120\r\nN80 G00 Z10\r\nN90 M30\r\n"
     )
     page = window.simulation_page
     page.load_file(path)
@@ -137,3 +137,18 @@ def test_tool_change_numbers_from_tool_library(window: MainWindow) -> None:
     tools = page.tools_by_number()
     assert tools[1].diameter == 10.0 and tools[2].diameter == 6.0
     assert tools[1].offset_number == 10 and tools[2].offset_number == 6
+
+
+def test_3d_view_shows_pocket(window: MainWindow) -> None:
+    add_pocket(window)
+    window.nc_actions["view3d"].trigger()
+    page = window.simulation_page
+    if page.solid is not None:  # mit OpenGL: Volumensimulation
+        assert page.views.currentWidget() is page.solid
+        assert page.solid.hm is not None
+        return
+    assert page.views.currentWidget() is page.view3d
+    hm = page.view3d.hm
+    assert hm is not None and float(hm.z.min()) < hm.top - 1  # Tasche ist tiefer
+    page.view3d.repaint()
+    assert page.view3d.quads_drawn > 100

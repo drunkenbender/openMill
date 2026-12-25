@@ -190,3 +190,64 @@ def test_dxf_import(qtbot: QtBot, window: MainWindow) -> None:
     assert len(window.project.document.entities) == count
     window.undo()  # ganzer Import ist ein Schritt
     assert window.project.document.entities == ()
+
+
+def test_move_command_first_then_pick_and_right_click(qtbot: QtBot, window: MainWindow) -> None:
+    """Erik (Video 22.12.): Verschieben wählen, Kreis anklicken, rechte Maustaste, Basispunkt."""
+    doc = window.project.document
+    doc.add(Circle("k", doc.layers[0].id, Vec2(0, 0), 20))
+    canvas = window.canvas
+    window.draw_page.tool_actions["move"].trigger()
+    assert "rechte Maustaste" in window.draw_page.input.placeholderText()
+    qtbot.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=screen(window, 20, 0))
+    assert canvas.selected == {"k"}
+    qtbot.mouseClick(canvas, Qt.MouseButton.RightButton, pos=screen(window, 50, 50))
+    assert window.draw_page.current_spec is not None
+    assert "Basispunkt" in window.draw_page.input.placeholderText() or canvas.tool is not None
+    type_line(qtbot, window, "0,0")
+    type_line(qtbot, window, "30,0")
+    moved = doc.find("k")
+    assert isinstance(moved, Circle) and moved.center.almost_equal(Vec2(30, 0))
+    # Erik (22.12.): Verschieben bleibt aktiv, bis Esc oder Rechtsklick ohne Auswahl
+    assert "rechte Maustaste" in window.draw_page.input.placeholderText()
+    assert canvas.selected == set()
+    qtbot.mouseClick(canvas, Qt.MouseButton.RightButton, pos=screen(window, 50, 50))
+    assert window.draw_page.select_action.isChecked()
+
+
+def test_small_hand_jitter_still_selects(qtbot: QtBot, window: MainWindow) -> None:
+    doc = window.project.document
+    doc.add(Line("l", doc.layers[0].id, Vec2(-40, 0), Vec2(40, 0)))
+    canvas = window.canvas
+    start = screen(window, 0, 0)
+    qtbot.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+    qtbot.mouseMove(canvas, pos=start + QPoint(6, 3))
+    qtbot.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=start + QPoint(6, 3))
+    assert canvas.selected == {"l"}
+
+
+def test_properties_panel_edits(qtbot: QtBot, window: MainWindow) -> None:
+    """Erik (Video 22.12.): Eigenschaften-Feld war tot – jetzt Werte eintippen."""
+    from openmill.ui import texts
+
+    doc = window.project.document
+    doc.add(Circle("k", doc.layers[0].id, Vec2(0, 0), 20))
+    window.canvas.set_selection({"k"})
+    panel = window.properties_panel
+    panel.set_value(texts.PROP_DIAMETER, 50)
+    k = doc.find("k")
+    assert isinstance(k, Circle) and abs(k.radius - 25) < 1e-9
+    panel.set_value(texts.PROP_CENTER_X, 10)
+    k = doc.find("k")
+    assert isinstance(k, Circle) and k.center.almost_equal(Vec2(10, 0))
+    doc.undo()
+    k = doc.find("k")
+    assert isinstance(k, Circle) and k.center.almost_equal(Vec2(0, 0))
+    doc.add(Line("l", doc.layers[0].id, Vec2(0, 0), Vec2(10, 0)))
+    window.canvas.set_selection({"l"})
+    panel.set_value(texts.PROP_LENGTH, 30)
+    line = doc.find("l")
+    assert isinstance(line, Line) and line.p2.almost_equal(Vec2(30, 0))
+    if len(doc.layers) > 1:
+        panel.layer_combo.activated.emit(1)
+        assert doc.find("l").layer == doc.layers[1].id

@@ -221,9 +221,27 @@ def pocket_rings(op: Operation, contours: list[Polyline], tool: Tool) -> tuple[
     return levels, allowed, warnings
 
 
+def sample_ring(ring: list[Segment], total: float, n: int) -> list[Vec2]:
+    """``n`` gleich weit auseinanderliegende Punkte auf dem Ring."""
+    pts: list[Vec2] = []
+    k, base = 0, 0.0
+    for i in range(n):
+        d = total * i / n
+        while k < len(ring) - 1 and d > base + ring[k].length():
+            base += ring[k].length()
+            k += 1
+        pts.append(ring[k].point_at_length(min(d - base, ring[k].length())))
+    return pts
+
+
 def _helix_center(ring: list[Segment], allowed: Rings, want: float) -> tuple[Vec2, float] | None:
     """Platz für eine Helix im Inneren des Rings: Mittelpunkt und größter Radius ≤ want."""
+    # Punkte gleichmäßig entlang des Rings (nicht nur Segmentanfänge: ein Kreis-Ring
+    # besteht oft aus einem großen Bogen, dessen Anfang den Schwerpunkt verschiebt)
+    total = total_length(ring)
     pts = [s.start for s in ring]
+    if total > EPS:
+        pts = sample_ring(ring, total, 64)
     lo = Vec2(min(p.x for p in pts), min(p.y for p in pts))
     hi = Vec2(max(p.x for p in pts), max(p.y for p in pts))
     centroid = Vec2(sum(p.x for p in pts) / len(pts), sum(p.y for p in pts) / len(pts))
@@ -282,10 +300,10 @@ def compute_pocket(
                     at_depth = False
                     ring = ring_r
             if not at_depth:
-                plunge_warned |= _enter(
+                vertical, ring_r = _enter(
                     b, op, ring, allowed, link_area, prev, z, clear_z, c, top
                 )
-                ring_r = ring
+                plunge_warned |= vertical
                 at_depth = True
             for s in ring_r:
                 b.segment(s, z, c.feed_xy)
@@ -301,8 +319,12 @@ def _enter(
     b: PathBuilder, op: Operation, ring: list[Segment], allowed: Rings, link_area: Rings,
     z_from: float,
     z_to: float, clear_z: float, c: CuttingData, top: float,
-) -> bool:
-    """Auf Tiefe eintauchen und am Anfang von ``ring`` ankommen. True = senkrecht."""
+) -> tuple[bool, list[Segment]]:
+    """Auf Tiefe eintauchen und an ``ring`` ankommen.
+
+    Gibt zurück, ob senkrecht eingetaucht wurde, und den Ring ab dem Punkt, an dem
+    das Werkzeug ankommt (nach einer Helix der nächstgelegene Punkt).
+    """
     above = clear_z if z_from >= top - EPS else z_from + 1.0
     start = ring[0].start
     kind = op.entry.type
@@ -314,9 +336,11 @@ def _enter(
             _travel(b, hx, clear_z, op.safe_z)
             b.rapid_z(above)
             b.helix(center, radius, z_from, z_to, op.entry.angle, c.feed_z)
-            if segment_inside(link_area, b.xy, start):
-                b.feed(start.x, start.y, z_to, c.feed_xy)
-                return False
+            near = rotate_to(ring, nearest_length(ring, b.xy))
+            for r in (near, ring):
+                if segment_inside(link_area, b.xy, r[0].start):
+                    b.feed(r[0].start.x, r[0].start.y, z_to, c.feed_xy)
+                    return False, r
             # Verbindung zum Ring nicht frei: dort mit Rampe weiter
             b.rapid_z(clear_z)
         kind = "ramp"
@@ -332,10 +356,10 @@ def _enter(
         done = ramp % total
         if done > EPS and total - done > EPS:
             walk(b, rotate_to(ring, done), z_to, z_to, c.feed_xy, total - done)
-        return False
+        return False, ring
     b.rapid_z(above)
     b.feed_z(z_to, c.feed_z)
-    return op.entry.type != "plunge"
+    return op.entry.type != "plunge", ring
 
 
 def _travel(b: PathBuilder, p: Vec2, clear_z: float, safe_z: float) -> None:

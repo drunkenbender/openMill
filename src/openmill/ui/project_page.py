@@ -10,6 +10,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
+    QColorDialog,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from openmill.cam.machine import Machine
-from openmill.cam.stock import ORIGINS, Stock, stock_rect
+from openmill.cam.stock import DEFAULT_STOCK_COLOR, ORIGINS, Stock, stock_rect
 from openmill.io.project_file import Project
 from openmill.ui import texts
 from openmill.ui.data_store import DataStore
@@ -64,7 +65,9 @@ class StockPreview(QWidget):
             return QPointF(ox + x * scale, oy - y * scale)
 
         rect = QRectF(pt(lo.x, hi.y), pt(hi.x, lo.y))
-        p.fillRect(rect, QColor("#e9d2b4"))
+        fill = QColor(self.stock.color)
+        fill.setAlpha(150)
+        p.fillRect(rect, fill if fill.isValid() else QColor("#e9d2b4"))
         p.setPen(QPen(QColor("#a0703c"), 1.5))
         p.drawRect(rect)
         p.setPen(QPen(QColor("#444b5a"), 1))
@@ -121,6 +124,12 @@ class ProjectPage(QWidget):
         self.material = QComboBox()
         self.material.setObjectName("stock_material")
         self.material.setEditable(True)
+        # Erik (Video 6, 25.12.): Farbe des Werkstücks wählbar
+        self.color_button = QPushButton()
+        self.color_button.setObjectName("stock_color")
+        self.color_button.setToolTip(texts.STOCK_COLOR_TIP)
+        self.color_button.clicked.connect(self.choose_color)
+        self._color = DEFAULT_STOCK_COLOR
         self.stock_hint = QLabel()
         self.stock_hint.setWordWrap(True)
         self.stock_hint.setStyleSheet("color: #6b7280;")
@@ -129,6 +138,7 @@ class ProjectPage(QWidget):
         form.addRow(texts.STOCK_THICKNESS, self.thickness)
         form.addRow(texts.STOCK_ORIGIN, self.origin)
         form.addRow(texts.STOCK_MATERIAL, self.material)
+        form.addRow(texts.STOCK_COLOR, self.color_button)
         form.addRow(self.stock_hint)
         self.origin.currentIndexChanged.connect(self._stock_edited)
         self.material.currentTextChanged.connect(self._stock_edited)
@@ -209,6 +219,7 @@ class ProjectPage(QWidget):
         self.thickness.setValue(s.size[2])
         self.origin.setCurrentIndex(max(self.origin.findData(s.origin), 0))
         self.material.setCurrentText(s.material)
+        self._set_color(s.color)
         index = self.machine_combo.findData(project.machine)
         if index < 0:
             fallback = self.store.machine(project.machine)
@@ -228,7 +239,24 @@ class ProjectPage(QWidget):
             size=(self.length.value(), self.width_.value(), self.thickness.value()),
             origin=str(self.origin.currentData()),
             material=self.material.currentText().strip() or "MDF",
+            color=self._color,
         )
+
+    def _set_color(self, color: str) -> None:
+        self._color = color
+        self.color_button.setText(f"  {color}  ")
+        self.color_button.setStyleSheet(
+            f"QPushButton#stock_color {{ background: {color}; color: black; }}")
+
+    def set_color(self, color: str) -> None:
+        """Werkstückfarbe setzen (wie nach der Farbauswahl)."""
+        self._set_color(color)
+        self._stock_edited()
+
+    def choose_color(self) -> None:
+        chosen = QColorDialog.getColor(QColor(self._color), self, texts.STOCK_COLOR)
+        if chosen.isValid():
+            self.set_color(chosen.name())
 
     def _stock_edited(self) -> None:
         if self._loading:

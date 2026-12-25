@@ -8,6 +8,10 @@ Vektorisierung neu; das Ergebnis erscheint grün über dem Bild. „Konturen
 
 Maßstab über 2 Punkte: zwei Punkte im Bild anklicken (z. B. die Enden eines
 Lineals) und den echten Abstand eintippen.
+
+Ab 0.9.2 (wie in Aspire): Material nach **Farbe** wählen, indem man ins Bild
+auf das Werkzeug klickt; die Vorschau färbt das erkannte Material rot ein.
+Dazu Licht ausgleichen, Rauschfilter und „Rand weglassen“.
 """
 
 from __future__ import annotations
@@ -17,9 +21,10 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QIcon, QImage, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
@@ -27,6 +32,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QScrollArea,
     QSlider,
@@ -38,15 +45,59 @@ from PySide6.QtWidgets import (
 from openmill.core.document import Document, Layer
 from openmill.core.entities import Entity, with_layer
 from openmill.core.units import new_id
-from openmill.image.background import default_background, place, scale_from_points
-from openmill.image.vectorize import VectorizeParams, load_image, material_mask, vectorize
+from openmill.core.vec import Vec2
+from openmill.image.background import (
+    default_background,
+    place,
+    scale_from_points,
+    world_to_pixel,
+)
+from openmill.image.vectorize import (
+    MODES,
+    VectorizeParams,
+    load_image,
+    material_mask,
+    pixel_color,
+    tint,
+    vectorize,
+)
 from openmill.io.project_file import BackgroundImage
 from openmill.ui import texts
 from openmill.ui.canvas import Canvas
-from openmill.ui.tools.base import Step, StepTool, ToolContext, Values
+from openmill.ui.tools.base import Step, StepKind, StepTool, Tool, ToolContext, Values
 
 PREVIEW_DELAY_MS = 300
 """Pause nach der letzten Änderung, bevor neu vektorisiert wird."""
+
+
+PREVIEWS = ("tint", "photo", "mask")
+"""Vorschau: rot eingefärbt (wie Aspire), Foto, Schwarz-Weiß."""
+
+
+class PickColorTool(Tool):
+    """Ins Bild klicken: Farbe unter dem Mauszeiger zum Material hinzufügen."""
+
+    title = texts.VEC_TOOL_PICK
+
+    def __init__(self, ctx: ToolContext, picked: object) -> None:
+        super().__init__(ctx)
+        self._picked = picked
+
+    def prompt(self) -> str:
+        return texts.P_PICK_COLOR
+
+    def expects(self) -> StepKind | None:
+        return "point"
+
+    def click(self, p: Vec2) -> None:
+        self._picked(p)  # type: ignore[operator]
+
+
+def bgr_to_qimage(bgr: np.ndarray) -> QImage:
+    """Farbbild (numpy BGR, uint8) → QImage (Kopie)."""
+    rgb = np.ascontiguousarray(bgr[:, :, ::-1], dtype=np.uint8)
+    h, w = rgb.shape[:2]
+    return QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
 
 
 def gray_to_qimage(gray: np.ndarray) -> QImage:
@@ -161,6 +212,16 @@ class VectorizePage(QWidget):
         params_box = QGroupBox(texts.VEC_PARAMS_GROUP)
         form = QFormLayout(params_box)
         defaults = VectorizeParams()
+        self.mode_combo = QComboBox()
+        self.mode_combo.setObjectName("vec_mode")
+        for key in MODES:
+            self.mode_combo.addItem(texts.VEC_MODE_NAMES[key], key)
+        form.addRow(texts.VEC_MODE, self.mode_combo)
+
+        # Helligkeit
+        self.brightness_box = QWidget()
+        bform = QFormLayout(self.brightness_box)
+        bform.setContentsMargins(0, 0, 0, 0)
         self.threshold_slider = QSlider(Qt.Orientation.Horizontal)
         self.threshold_slider.setRange(1, 254)
         self.threshold_slider.setValue(defaults.threshold)
@@ -172,23 +233,80 @@ class VectorizePage(QWidget):
         row = QHBoxLayout()
         row.addWidget(self.threshold_slider, 1)
         row.addWidget(self.threshold_spin)
-        form.addRow(texts.VEC_THRESHOLD, row)
+        bform.addRow(texts.VEC_THRESHOLD, row)
         self.invert_check = QCheckBox(texts.VEC_INVERT)
-        form.addRow(self.invert_check)
+        bform.addRow(self.invert_check)
+        self.even_check = QCheckBox(texts.VEC_EVEN_LIGHT)
+        self.even_check.setObjectName("vec_even")
+        self.even_check.setToolTip(texts.VEC_EVEN_LIGHT_TIP)
+        bform.addRow(self.even_check)
+        form.addRow(self.brightness_box)
+
+        # Farbe
+        self.color_box = QWidget()
+        cform = QFormLayout(self.color_box)
+        cform.setContentsMargins(0, 0, 0, 0)
+        self.pick_button = QPushButton(texts.VEC_PICK)
+        self.pick_button.setObjectName("vec_pick")
+        self.pick_button.setToolTip(texts.VEC_PICK_TIP)
+        self.pick_button.clicked.connect(self.start_pick_tool)
+        cform.addRow(self.pick_button)
+        self.color_list = QListWidget()
+        self.color_list.setObjectName("vec_colors")
+        self.color_list.setMaximumHeight(90)
+        cform.addRow(self.color_list)
+        crow = QHBoxLayout()
+        remove = QPushButton(texts.VEC_COLOR_REMOVE)
+        remove.clicked.connect(self.remove_color)
+        clear = QPushButton(texts.VEC_COLOR_CLEAR)
+        clear.clicked.connect(self.clear_colors)
+        crow.addWidget(remove)
+        crow.addWidget(clear)
+        cform.addRow(crow)
+        self.tol_slider = QSlider(Qt.Orientation.Horizontal)
+        self.tol_slider.setObjectName("vec_tol")
+        self.tol_slider.setRange(5, 100)
+        self.tol_slider.setValue(int(defaults.color_tol))
+        self.tol_slider.setToolTip(texts.VEC_COLOR_TOL_TIP)
+        cform.addRow(texts.VEC_COLOR_TOL, self.tol_slider)
+        form.addRow(self.color_box)
+        self.colors: list[tuple[int, int, int]] = []
+
+        # Für beide
+        self.noise_spin = QSpinBox()
+        self.noise_spin.setObjectName("vec_noise")
+        self.noise_spin.setRange(0, 50)
+        self.noise_spin.setSuffix(" px")
+        self.noise_spin.setValue(2)
+        self.noise_spin.setToolTip(texts.VEC_NOISE_TIP)
+        form.addRow(texts.VEC_NOISE, self.noise_spin)
+        self.border_check = QCheckBox(texts.VEC_DROP_BORDER)
+        self.border_check.setObjectName("vec_border")
+        self.border_check.setToolTip(texts.VEC_DROP_BORDER_TIP)
+        form.addRow(self.border_check)
         self.min_area_spin = _spin(0.0, 1e6, defaults.min_area_mm2, 1, " mm²")
         form.addRow(texts.VEC_MIN_AREA, self.min_area_spin)
         self.smooth_spin = _spin(0.0, 20.0, defaults.smooth, 1, " px")
         form.addRow(texts.VEC_SMOOTH, self.smooth_spin)
         self.simplify_spin = _spin(0.001, 5.0, defaults.simplify_tol, 3, " mm")
         form.addRow(texts.VEC_SIMPLIFY, self.simplify_spin)
-        self.mask_check = QCheckBox(texts.VEC_MASK)
-        form.addRow(self.mask_check)
+        self.preview_combo = QComboBox()
+        self.preview_combo.setObjectName("vec_preview")
+        for key in PREVIEWS:
+            self.preview_combo.addItem(texts.VEC_PREVIEW_NAMES[key], key)
+        form.addRow(texts.VEC_PREVIEW, self.preview_combo)
         self.threshold_spin.valueChanged.connect(self.schedule_preview)
         self.invert_check.toggled.connect(self.schedule_preview)
+        self.even_check.toggled.connect(self.schedule_preview)
+        self.border_check.toggled.connect(self.schedule_preview)
+        self.noise_spin.valueChanged.connect(self.schedule_preview)
+        self.tol_slider.valueChanged.connect(self.schedule_preview)
         for box in (self.min_area_spin, self.smooth_spin, self.simplify_spin):
             box.valueChanged.connect(self.schedule_preview)
-        self.mask_check.toggled.connect(self.schedule_preview)
+        self.preview_combo.currentIndexChanged.connect(self.schedule_preview)
+        self.mode_combo.currentIndexChanged.connect(self._mode_changed)
         column.addWidget(params_box)
+        self._mode_changed()
 
         self.result_label = QLabel()
         self.result_label.setObjectName("vec_result")
@@ -360,7 +478,65 @@ class VectorizePage(QWidget):
             smooth=self.smooth_spin.value(),
             mm_per_px=self.bg.scale if self.bg else 1.0,
             simplify_tol=self.simplify_spin.value(),
+            mode=str(self.mode_combo.currentData()),
+            colors=tuple(self.colors),
+            color_tol=float(self.tol_slider.value()),
+            even_light=self.even_check.isChecked(),
+            noise_px=self.noise_spin.value(),
+            drop_border=self.border_check.isChecked(),
         )
+
+    def _mode_changed(self) -> None:
+        color = self.mode_combo.currentData() == "color"
+        self.brightness_box.setVisible(not color)
+        self.color_box.setVisible(color)
+        self.schedule_preview()
+
+    # --- Farbe anklicken ---------------------------------------------------------
+    def start_pick_tool(self) -> None:
+        """Ins Bild klicken: jede angeklickte Farbe gehört zum Material (Esc beendet)."""
+        if self.bg is None:
+            return
+        self.mode_combo.setCurrentIndex(self.mode_combo.findData("color"))
+        ctx = ToolContext(doc=self.canvas.doc, layer=self.canvas.doc.layers[0].id,
+                          pick_tol=self.canvas.pick_tolerance(), message=self.message.emit)
+        self.canvas.set_tool(PickColorTool(ctx, self.pick_at))
+        self._update_prompt()
+
+    def pick_at(self, world: Vec2) -> tuple[int, int, int] | None:
+        """Farbe am Weltpunkt zum Material hinzufügen."""
+        if self.image is None or self.bg is None:
+            return None
+        u, v = world_to_pixel(self.bg, self.image.shape[0], world)
+        color = pixel_color(self.image, u, v)
+        if color is None:
+            self.message.emit(texts.VEC_PICK_OUTSIDE)
+            return None
+        self.add_color(color)
+        return color
+
+    def add_color(self, color: tuple[int, int, int]) -> None:
+        if color in self.colors:
+            return
+        self.colors.append(color)
+        pm = QPixmap(16, 16)
+        b, g, r = color
+        pm.fill(QColor(r, g, b))
+        item = QListWidgetItem(QIcon(pm), texts.VEC_COLOR_ITEM.format(r=r, g=g, b=b))
+        self.color_list.addItem(item)
+        self.schedule_preview()
+
+    def remove_color(self) -> None:
+        row = self.color_list.currentRow()
+        if 0 <= row < len(self.colors):
+            self.colors.pop(row)
+            self.color_list.takeItem(row)
+            self.schedule_preview()
+
+    def clear_colors(self) -> None:
+        self.colors.clear()
+        self.color_list.clear()
+        self.schedule_preview()
 
     def schedule_preview(self) -> None:
         """Vorschau nach kurzer Pause neu berechnen (nicht bei jedem Tastendruck)."""
@@ -372,9 +548,21 @@ class VectorizePage(QWidget):
         if self.image is None or self.bg is None:
             return
         p = self.params()
-        if self.mask_check.isChecked():
+        if p.mode == "color" and not p.colors:
+            self.canvas.background = (self.qimage, self.bg)
+            self.result = []
+            self.canvas.overlay = []
+            self.result_label.setText(texts.VEC_PICK_FIRST)
+            self.apply_button.setEnabled(False)
+            self.canvas.update()
+            return
+        preview = self.preview_combo.currentData()
+        if preview == "mask":
             mask = material_mask(self.image, p)
             self.canvas.background = (gray_to_qimage(255 - mask), self.bg)
+        elif preview == "tint":
+            mask = material_mask(self.image, p)
+            self.canvas.background = (bgr_to_qimage(tint(self.image, mask)), self.bg)
         else:
             self.canvas.background = (self.qimage, self.bg)
         self.result = place(list(vectorize(self.image, p)), self.bg)

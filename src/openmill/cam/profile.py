@@ -37,7 +37,7 @@ from openmill.cam.toolpath import (
 )
 from openmill.cam.tools import CuttingData, Tool
 from openmill.core.entities import Polyline, Segment, polyline_from_segments
-from openmill.core.offset import offset
+from openmill.core.offset import offset, offset_open
 from openmill.core.polygon import contains, signed_area
 from openmill.core.units import EPS
 from openmill.core.vec import Vec2
@@ -53,12 +53,29 @@ def profile_paths(op: Operation, contours: list[Polyline], tool: Tool) -> tuple[
     paths: list[tuple[list[Segment], bool]] = []
     warnings: list[str] = []
     for contour in contours:
-        if op.side == "on" or not contour.closed:
-            if op.side != "on":
-                warnings.append("Offene Kontur: Sie wird auf der Linie gefräst.")
+        side = op.side
+        if contour.closed and side in ("left", "right"):
+            # links/rechts an geschlossener Kontur: bezogen auf die Zeichenrichtung
+            ccw = signed_area(contour) > 0
+            side = "inside" if (side == "left") == ccw else "outside"
+        if not contour.closed and side in ("left", "right"):
+            # Erik (25.12.): offene Linie links oder rechts davon fräsen.
+            # Rechtslaufende Spindel: Werkzeug links der Fahrtrichtung = Gleichlauf.
+            segs = offset_open(contour.segments(), dist if side == "left" else -dist)
+            if not segs:
+                warnings.append("Die Linie ist zu kurz für das Werkzeug.")
+                continue
+            forward = (side == "left") == (op.direction == "climb")
+            paths.append((segs if forward else _reverse(segs), False))
+            continue
+        if side == "on" or not contour.closed:
+            if side != "on":
+                warnings.append(
+                    "Offene Kontur: Sie wird auf der Linie gefräst "
+                    "(für eine Seite „links“ oder „rechts“ wählen).")
             rings = [contour]
         else:
-            rings = offset([contour], dist if op.side == "outside" else -dist)
+            rings = offset([contour], dist if side == "outside" else -dist)
             if not rings:
                 warnings.append(
                     f"Eine Kontur ist zu klein für das Werkzeug Ø{tool.diameter:g} und fällt weg."
@@ -69,10 +86,10 @@ def profile_paths(op: Operation, contours: list[Polyline], tool: Tool) -> tuple[
                 paths.append((segs if op.direction == "climb" else _reverse(segs), False))
                 continue
             ccw = signed_area(ring) > 0
-            if op.side == "on":
+            if side == "on":
                 want_ccw = ccw if op.direction == "climb" else not ccw
             else:
-                want_ccw = (op.side == "inside") == (op.direction == "climb")
+                want_ccw = (side == "inside") == (op.direction == "climb")
             if want_ccw != ccw:
                 segs = _reverse(segs)
             paths.append((_start_on_longest_line(segs), True))
@@ -155,16 +172,19 @@ def compute_profile(
                     "Anfahrbewegung passt nicht in die Kontur; es wird direkt angefahren."
                 )
                 lead_in = lead_out = None
+        # Erik (Video 5, 25.12.): Das Anfahren läuft in der Luft (Sicherheitsebene);
+        # eingetaucht wird erst am ersten Punkt der Kontur, wo Material abgetragen
+        # wird. Ebenso wird am Konturende erst hochgefahren, dann abgefahren.
         start = lead_in.start if lead_in else segs[0].start
         b.rapid(start.x, start.y, op.safe_z)
         b.rapid_z(clear_z)
         prev = top
         for z in levels:
+            if lead_in:
+                b.segment(lead_in, clear_z, c.feed_xy)
             if b.z > prev + 1.0:  # über bereits gefrästem Bereich: im Eilgang bis knapp darüber
                 b.rapid_z(min(b.z, prev + 1.0))
             b.feed_z(z, c.feed_z)
-            if lead_in:
-                b.segment(lead_in, z, c.feed_xy)
             use_tabs = closed and op.tabs.count > 0 and z < tab_top - EPS
             if use_tabs:
                 _cut_with_tabs(b, segs, z, tab_top, op, tool, c)
@@ -172,7 +192,8 @@ def compute_profile(
                 for s in segs:
                     b.segment(s, z, c.feed_xy)
             if lead_out:
-                b.segment(lead_out, z, c.feed_xy)
+                b.rapid_z(clear_z)
+                b.segment(lead_out, clear_z, c.feed_xy)
             prev = z
             if z != levels[-1]:
                 # Geschlossene Kontur ohne An-/Abfahren: Ende = Anfang, also durch die

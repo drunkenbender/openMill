@@ -1,12 +1,25 @@
 # Tests auf Windows und Linux (Ubuntu 24.04 = Basis von Linux Mint 22.3).
 name: Tests
 
+# Jeder Push auf jeden Branch wird geprüft und baut die Testversion (daraus kommen
+# die Installer für Erik, auch vor dem Übernehmen nach main).
 on:
   push:
   pull_request:
 
+# Kommt ein neuer Push, ist der ältere Lauf desselben Branches überflüssig.
+# Auf main läuft jeder Stand vollständig durch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
+    # Branches aus diesem Repository prüft schon der Push; ein Pull Request liefe
+    # sonst doppelt. Nur Pull Requests aus Kopien (Forks) brauchen einen eigenen Lauf.
+    if: >-
+      github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
@@ -144,6 +157,10 @@ jobs:
     if: github.event_name == 'push'
     needs: [windows-build, linux-build]
     runs-on: ubuntu-24.04
+    # Zwei Branches dürfen die Vorab-Version nicht gleichzeitig ersetzen.
+    concurrency:
+      group: testversion
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:

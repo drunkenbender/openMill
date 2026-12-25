@@ -98,17 +98,125 @@ Regeln: alle Maße in mm, Winkel in Grad, Y nach oben. Alle Texte der
 Oberfläche stehen in `src/openmill/ui/texts.py`. Jede Änderung an der
 Zeichnung ist rückgängig machbar.
 
-## Zeichnen (Reiter „3 Zeichnen“)
+## Aufbau des Fensters (ab 0.9.3, nach Eriks Liste)
 
-Alle Befehle liegen als Symbole in **Werkzeugleisten** (aufgebaut wie in
-alphaCAM): oben Datei, Zeichnen (Linie, Kreis, Bogen, Rechteck, Formen),
-Ändern, Trimmen, Kontur und NC (Werkzeuge, Tasche, Konturfräsen, Berechnen,
-Simulation, G-Code); unten die Fang-Leiste. Jede Leiste lässt sich am Griff
-links verschieben oder an einen anderen Fensterrand ziehen. Unter
-**Ansicht > Werkzeugleisten** lassen sich Leisten ein- und ausblenden,
-„Beschriftung unter den Symbolen“ schaltet die Texte ab, „Werkzeugleisten
-zurücksetzen“ stellt die Grundanordnung wieder her. Die Anordnung wird
-gespeichert.
+Oben ein **Menüband** mit den Reitern **Datei**, **Projekt**, **Geometrie**,
+**Bearbeiten**, **Ansicht** und **NC-Pfade** (ab 0.9.4 Geometrie vor Bearbeiten). Große Symbole (32 px) mit dem
+Namen darunter, in Gruppen mit Überschrift. Kreise, Bögen und Rechtecke sind
+je ein großer Knopf mit Pfeil (Klick = zuletzt benutzte Variante). Links neben
+den Reitern stehen immer Neu, Öffnen, Speichern, Rückgängig und Wiederholen.
+
+| Reiter | Gruppen |
+|---|---|
+| Datei | eigene Seite: Neu, Öffnen, Speichern, Speichern unter, Drucken, Druckvorschau, Info, Zuletzt verwendet (anheftbar, Vorschau beim Darüberfahren), Hilfe, Optionen, Beenden |
+| Projekt | Datei (Einfügen, DXF), NC (anzeigen, laden, speichern), Bild (einfügen, vektorisieren), Maschine (Maschine & Rohteil, 3D-Ansicht), Einstellungen |
+| Geometrie | Fangfunktionen (mit relativem Nullpunkt), Auswahl, Linien, Bögen, Kreise, Rechteck, Spezielle 2D-Geometrien |
+| Bearbeiten | Bearbeiten, Verschieben/Kopieren, Bruch/Verbinden, Geometrie-Erzeugung (boolesche Operationen) |
+| Ansicht | Aktuelle Ansicht (Zoom), Bildschirm (3D), Anzeige-Optionen (Hintergrund, Farbverlauf, Beschriftung), Projektmanager |
+| NC-Pfade | Werkzeug, Bearbeitungen (Vorlagen, Schruppen/Schlichten, Taschen- und Inselfräsen, ändern), Fräsbahnen, Ausgabe |
+
+Die Symbole sind schwarz gezeichnet und werden im dunklen Windows-Design beim
+Malen hell umgerechnet (`ui/icons.py`), also auch sofort beim Umschalten.
+
+Links der **Projektmanager** auf allen Reitern; unten umschalten zwischen
+**Ebenen** (darunter die Maschinenkonfiguration), **Vorlagen**,
+**Bearbeitungen** und **Simulation** (Start/Pause, Einzelschritt, Tempo,
+Toleranz, Transparenz für Rohteil, Bahnen und Werkzeug, Laufzeit, Prüfungen).
+Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
+Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
+Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
+
+Ab 0.9.15 (Code-Durchsicht, 25.12.2026): Winzige Bogenstücke werden im G-Code
+als Gerade geschrieben (vorher konnte daraus ein Vollkreis werden). Skalieren mit
+verschiedenen Werten für X und Y macht aus Kreisen und Bögen echte Ellipsen (aus
+Bögen). Projekte werden sicher gespeichert (Hilfsdatei, dann umbenennen). „G-Code
+speichern“ nimmt immer den aktuellen Stand, ein anderes Projekt bekommt seinen
+eigenen Programmnamen. „Projekt einfügen“ übernimmt Tiefen und Frässeiten.
+
+Ab 0.9.14 (Erik, sechstes Video 25.12.2026): Das Kreismenü legt die Befehle
+des gewählten Reiters als Ringe aus Segmenten (Symbol + Kurzname) rund um die
+Reiter. Auch die Tasche zeigt keine Fräsrichtung mehr. „Maschine & Rohteil“
+öffnet sich als eigenes Fenster (Kreuz/„Schließen“); die Werkstückfarbe ist
+wählbar und wird im Projekt gespeichert.
+
+Ab 0.9.13 (Erik, fünftes Video 25.12.2026): Leiste „Bearbeitungen“ hat oben
+Symbolknöpfe (hoch, runter, Reihenfolge automatisch, Ändern, Neu berechnen,
+Löschen, Alle neu berechnen). Im Konturfenster fehlen Seite und Fräsrichtung;
+sie kommen von der Geometrie (NC-Pfade → Frässeite). Konturen werden in der
+Luft angefahren (Anfahrbogen auf der Sicherheitsebene), eingetaucht wird erst
+am Konturanfang; abgefahren wird nach dem Hochfahren. Strg + rechte Maustaste
+öffnet ein Kreismenü mit allen Reitern und ihren Befehlen.
+
+Ab 0.9.12 (Erik, viertes Video 25.12.2026): „X/Y verriegeln“ fürs Skalieren
+ist ein Häkchen unten in der Eingabeleiste (nur während Skalieren). Der
+Drehwinkel zählt im Uhrzeigersinn, auch bei der Eingabe. „Frässeite“ öffnet
+ohne Auswahl ein Fenster mit Bereichen für offene Geometrien (links/Mitte/rechts)
+und geschlossene Konturen (außen/innen), jeweils im/gegen den Uhrzeigersinn;
+angeklickte Geometrien bekommen die Einstellung, „Wechsel“ dreht nur die
+Richtung um. Vorlagen: nur noch „Tasche“ und „Schlichten“, Fräserdurchmesser,
+Frästiefe und Aufmaß direkt im Fenster; „Speichern“ legt eine neue Vorlage an,
+„Überschreiben“ ersetzt die geöffnete.
+
+Ab 0.9.11 (Erik, drittes Video 25.12.2026): Eingabeleiste mit fester Breite,
+links nur der Befehl, im Eingabefeld steht, was verlangt wird. Fenster lässt
+sich bis ca. 1130 Pixel verkleinern. Drehen zeigt Bezugslinie, Winkelbogen und
+Winkel und rastet sanft alle 45° ein. Kopieren/Reihe und Spiegeln/Spiegelkopie
+als Aufklappknöpfe, Auswählen im Reiter Bearbeiten. Skalieren ohne Gummilinie,
+mit „Achsen verriegeln“ (aus: Faktor X und Y getrennt). NC-Pfade → „Frässeite“
+legt Seite und Richtung je Geometrie fest (Pfeil in der Zeichnung); neue
+Konturbearbeitungen und Vorlagen übernehmen sie.
+
+Ab 0.9.10 (Erik, zweites Video 25.12.2026): Ein geschlossener Linienzug aus
+Linien wird automatisch ein Element. Neue Rohteile haben den Nullpunkt links
+unten (wie an der Maschine). In der 3D-Ansicht lässt sich weiterarbeiten
+(wählen, verschieben, zeichnen; mittlere Maustaste dreht). Kontur: Seite außen,
+innen, auf der Linie oder bei offenen Linien links/rechts; die Fräsrichtung
+zeigt den Umlaufsinn (Uhrzeigersinn) an.
+
+Ab 0.9.9 (Erik, Video 25.12.2026): Lineale oben (X) und links (Y) mit Marker für
+die Mausposition. Vereinigen, Differenz, Schnitt und XOR: erst alle Konturen
+anklicken, rechte Maustaste rechnet (auch mehr als zwei). Geometrie → „Tiefe“
+(oder Eigenschaften → Tiefe) legt die Z-Ausdehnung fest; Ansicht → „3D“ zeigt
+die Zeichnung als Drahtmodell mit diesen Tiefen (sonst Tiefe der Bearbeitung).
+Die Datei-Seite zeigt die Vorschau sofort und beim Überfahren zuverlässig.
+
+Ab 0.9.8 (Erik, 24.12.2026): Endpunkt, Mitte und Zentrum fangen schon, wenn der
+Zeiger den Vektor irgendwo berührt; gefangen wird der Punkt, der entlang des
+Vektors am nächsten liegt. Ein Vollkreis hat nur einen Start-/Endpunkt (oben).
+Verbundene Vektoren werden beim Zeigen zusammen hervorgehoben.
+
+Ab 0.9.7 (Erik, 24.12.2026): Die Gruppe „Fangfunktionen“ im Reiter Geometrie
+zeigt Endpunkt, Mitte, Zentrum, Tangente und Schnittpunkt als eigene Knöpfe;
+Hilfsnullpunkt und Sperre sind dort entfernt.
+
+Ab 0.9.6 (Erik, 24.12.2026): keine klassische Menüleiste mehr, alles steht im
+Menüband (Tasten wie Strg+S, Strg+Z, Entf wirken weiter). Hell/dunkel wird
+beim Umschalten von Windows überall übernommen. **Vorlagen (Styles)** lassen
+sich öffnen (Doppelklick), ändern, neu anlegen, kopieren und auf gewählte
+Konturen anwenden; jeder Schritt wird im gewohnten Bearbeitungsfenster eingestellt.
+
+Ab 0.9.4 (Eriks Video vom 22.12.2026):
+
+* **Erst der Befehl, dann die Auswahl** wie in alphaCAM: Verschieben, Drehen …
+  ohne Auswahl anklicken, dann Elemente anklicken, **rechte Maustaste** beendet
+  die Auswahl. Ab 0.9.5 bleibt der Befehl danach aktiv (wie alphaCAM), bis
+  Esc oder die rechte Maustaste ohne gewählte Elemente ihn beendet.
+* Kreise haben Fangpunkte: Endpunkt oben (und die Quadranten), Mitte unten.
+* Rechts das **Eigenschaften**-Feld zum Eintippen (Ebene, Koordinaten,
+  Durchmesser, Länge, Winkel; Rückgängig mit Strg+Z).
+* Werkzeugbibliothek mit Knopf **„Fertig – zurück zur Zeichnung“**.
+* Neue Bearbeitungen und Vorlagen fräsen im **Gegenlauf**.
+* Bahnen rechnen nach jeder Änderung von selbst nach; ist die Kontur gelöscht,
+  verschwindet die Bahn (Bearbeitung „Kontur gelöscht“).
+* **3D-Simulation mit OpenGL**: Rohteil als Körper in voller Auflösung,
+  Werkzeug mit Schneide, Schaft und Halter, gefräste Flächen in der Farbe des
+  Werkzeugs (T1 cyan, T2 orange, T3 magenta, T4 gelb), drehen/schieben/zoomen,
+  Ansichten Iso/Oben/Vorne/Rechts, gleichmäßig langsames Abspielen. Ohne
+  OpenGL 3.3 erscheint die einfache 3D-Ansicht (`OPENMILL_NO_GL=1` erzwingt sie).
+* Maschine **HAASE AL1290 Profi** eingetragen (Verfahrweg 1270 × 925 × 124 mm,
+  6000 mm/min); Vorschübe werden auf den Maschinenwert begrenzt.
+
+## Zeichnen (Reiter „Geometrie“ und „Bearbeiten“)
 
 | Leiste | Befehle |
 |---|---|
@@ -169,16 +277,20 @@ Hinweis zur Technik: Die Zeichenfläche ist ein eigenes `QWidget` statt der in
 der Spezifikation genannten `QGraphicsView`. So gibt es nur eine Kopie der
 Geometrie (im Kern), die direkt gemalt wird.
 
-## Bild vektorisieren (Reiter „2 Bild vektorisieren“)
+## Bild vektorisieren (Reiter „Projekt“, Gruppe Bild)
 
 1. **Bild laden …** (PNG, JPG, BMP, TIFF). Die linke obere Bildecke liegt im
    Nullpunkt, wie die linke obere Ecke des Rohteils.
 2. **Maßstab** in mm pro Pixel eintragen oder **Maßstab über 2 Punkte …**:
    zwei Punkte im Bild anklicken (z. B. die Enden eines Lineals) und den echten
    Abstand eintippen. Drehung und Lage lassen sich ebenfalls einstellen.
-3. **Schwellwert**, Mindestfläche (gegen Staub), Glättung und Genauigkeit
-   einstellen. Die gefundenen Konturen erscheinen sofort grün über dem Bild;
-   „Schwarz-Weiß-Bild zeigen“ zeigt, was als Material erkannt wird.
+3. Material erkennen nach **Helligkeit** (Schwellwert, auf Wunsch
+   „Ungleichmäßiges Licht ausgleichen“ für Leuchttisch-Fotos) oder nach
+   **Farbe**: „Farbe im Bild anklicken …“, dann aufs Werkzeug klicken (mehrmals
+   für mehrere Farben), Farbtoleranz einstellen. Dazu Rauschfilter,
+   „Flächen am Bildrand weglassen“, Mindestfläche, Glättung und Genauigkeit.
+   Die Vorschau färbt das erkannte Material **rot** ein (wie Aspire), die
+   gefundenen Konturen erscheinen grün.
 4. **Konturen übernehmen** legt sie auf eine neue Ebene „Vektorisiert 1“
    (rückgängig machbar). Das Bild bleibt beim Zeichnen im Hintergrund sichtbar.
 
@@ -188,11 +300,11 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
 
 ## Werkzeuge, Rohteil und Maschine
 
-* **Reiter „1 Projekt & Rohteil“**: Rohteil (Länge, Breite, Dicke, Nullpunkt,
+* **Reiter „Projekt“ → Maschine & Rohteil**: Rohteil (Länge, Breite, Dicke, Nullpunkt,
   Material) und Maschine. Z 0 ist die Oberseite. Das Rohteil erscheint beim
   Zeichnen als gestrichelter Rahmen. Fehlen Maschinenwerte (0), steht unten
   eine gelbe Warnung.
-* **Reiter „4 Werkzeuge“**: Werkzeugbibliothek mit allen Feldern, Bild des
+* **Fräsen → Werkzeuge**: Werkzeugbibliothek mit allen Feldern, Bild des
   Werkzeugs und berechneten Schnittdaten (n = vc·1000/(π·d), F = fz·z·n,
   Eintauchen = F × Faktor des Materials). Die Drehzahl wird auf die
   Höchstdrehzahl der Maschine begrenzt.
@@ -201,15 +313,29 @@ genannte `potracer` entfällt (GPL und für große Fotos zu langsam).
   für alle Projekte. Beim ersten Start werden die Vorgaben aus
   `src/openmill/data` dorthin kopiert.
 
-## Fräsbahnen (Reiter „5 Bearbeitungen“)
+## Fräsbahnen (Reiter „NC-Pfade“)
 
-1. Konturen rechts anklicken (Umschalt für mehrere), dann **Neue Tasche**
-   oder **Neue Kontur**. Bei der Tasche sind innere Konturen Inseln.
-2. Links einstellen: Werkzeug, Endtiefe (Z negativ, Oberseite = 0),
-   Zustellung, Aufmaß, Gleich-/Gegenlauf; Kontur: Seite, Anfahren, Haftstellen;
-   Tasche: Bahnabstand in % vom Durchmesser, Eintauchen (Helix, Rampe).
-3. **Übernehmen und berechnen**. Die Bahn erscheint blau (Eilgang rot
-   gestrichelt), Hinweise (z. B. Restmaterial in Engstellen) stehen darunter.
+**Schnell mit Vorlagen** (wie die Styles / „Wkz-Matten“ in alphaCAM): Konturen
+anklicken, links unter **Vorlagen** z. B. „Tasche D10 + D06 T20“ doppelklicken.
+Die Bearbeitungen werden angelegt und gleich berechnet. Der Name sagt, was
+drin ist: D = Werkzeugdurchmesser, T = Tiefe, AM = Aufmaß. Das Werkzeug wird
+über den Durchmesser aus der Werkzeugbibliothek genommen. „Als Vorlage
+speichern …“ merkt sich die gewählte Bearbeitung (mit allen Bearbeitungen
+derselben Konturen) als eigene Vorlage. Die Vorlagen stehen in
+`templates.json` im Benutzerordner.
+
+**Von Hand:**
+
+1. Konturen anklicken (Umschalt für mehrere), dann **Tasche** oder
+   **Konturfräsen**. Bei der Tasche sind innere Konturen Inseln.
+2. Es öffnet sich das Fenster der Bearbeitung mit den Reitern
+   **Allgemein** (Werkzeug, Konturen, Gleich-/Gegenlauf, Seite),
+   **Ebenen und Schnitte** (Freifahrebene, Sicherheitsebene, Endtiefe,
+   Zustellung), **Bearbeitungsdaten** (Aufmaß, Bahnabstand, Eintauchen bzw.
+   Anfahren und Haftstellen) und **Werkzeug** (Schnittdaten). Ein Bild daneben
+   zeigt, was das Feld mit dem Cursor bedeutet.
+3. **OK** berechnet. Die Bahn erscheint blau (Eilgang rot gestrichelt),
+   Hinweise (z. B. Restmaterial in Engstellen) stehen unten im Fenster.
 4. Seitenleiste „Bearbeitungen“: Gruppen je Werkzeug, Haken = im G-Code,
    Pfeile = Reihenfolge, rechte Maustaste = Ändern/Update/Kopieren/Löschen.
    Wird eine Kontur geändert, steht „veraltet“ dabei.
@@ -218,7 +344,7 @@ Gleichlauf bei rechtsdrehender Spindel: außen im Uhrzeigersinn, innen und in
 Taschen gegen den Uhrzeigersinn. Die Bahnen werden nicht gespeichert, nur die
 Einstellungen; beim Öffnen wird neu gerechnet.
 
-## G-Code (Reiter „7 G-Code ausgeben“)
+## G-Code (Reiter „Projekt“, Gruppe NC)
 
 Der G-Code hat genau das Format des alphaCAM-Programms, das in der Werkstatt
 unverändert auf der Maschine läuft (Vorlage `post/templates/haas_alphacam.j2`):
@@ -255,7 +381,7 @@ es Zeile für Zeile wieder.
 Eigene Vorlage: `haas_alphacam.j2` kopieren, anpassen und den Dateinamen in der
 Maschine unter „Postprozessor“ eintragen.
 
-## Simulation (Reiter „6 Simulation“)
+## Simulation (Projektmanager → Simulation)
 
 Simuliert wird der erzeugte G-Code selbst (oder eine geöffnete G-Code-Datei,
 z. B. ein alphaCAM-Programm). Das Rohteil ist ein Höhenbild mit 0,25-mm-Zellen;

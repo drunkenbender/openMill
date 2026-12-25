@@ -8,7 +8,11 @@ es an das Dokument (ein Undo-Schritt).
 Bedienung, für alle Befehle gleich:
 
 * **Esc** bricht den Befehl ab.
-* **Rechte Maustaste** nimmt den letzten Wert zurück (ohne Wert: Abbruch).
+* **Rechte Maustaste** nimmt den letzten Wert zurück; ist nichts mehr
+  offen (z. B. nach einem fertigen Kreis), beendet sie den Befehl.
+* Befehle, die Elemente brauchen (Verschieben, Drehen …), lassen sich wie in
+  alphaCAM **zuerst** wählen: dann die Elemente anklicken und mit der rechten
+  Maustaste (oder Enter) die Auswahl abschließen (:class:`GatherTool`).
 * Zwischen den Klicks zeigt eine **Gummiband-Vorschau** das Ergebnis.
 
 Diese Datei importiert bewusst kein Qt: Die Befehle lassen sich so ohne
@@ -19,15 +23,16 @@ Bildschirm testen. Die Zeichenfläche ruft nur ``click``, ``enter_text``,
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from openmill.core.construct import polyline
+from openmill.core.contours import contour_of
 from openmill.core.coords import eval_number, parse_point
 from openmill.core.document import Document
-from openmill.core.entities import Entity, Line, Polyline
+from openmill.core.entities import Arc, Entity, Line, Polyline
 from openmill.core.selection import pick
-from openmill.core.units import EPS
+from openmill.core.units import EPS, new_id
 from openmill.core.vec import ORIGIN, Vec2
 from openmill.ui import texts
 
@@ -64,6 +69,8 @@ class ToolContext:
     """Boolesche Operationen: Originale behalten statt ersetzen."""
     corner_radius: float = 0.0
     """Boolesche Operationen: Ecken des Ergebnisses abrunden (0 = aus)."""
+    scale_locked: bool = True
+    """Skalieren: ein Faktor für beide Achsen (sonst erst X, dann Y)."""
     """Gesperrt: @-Eingaben beziehen sich immer auf ``rel_zero``, sonst auf den letzten Punkt."""
 
 
@@ -79,6 +86,8 @@ class Step:
     """Nur bei Elementen: welche Elemente passen (z. B. nur Linien)."""
     integer: bool = False
     """Nur bei Zahlen: ganze Zahl verlangt."""
+    rubber: bool = True
+    """Gummiband vom letzten Punkt zum Mauszeiger zeigen (Skalieren: nein, Erik 25.12.)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +147,10 @@ class Tool:
         """Gummiband-Vorschau bei Mausposition ``cursor``."""
         return []
 
+    def preview_label(self, cursor: Vec2) -> tuple[Vec2, str] | None:
+        """Text an der Vorschau (z. B. Drehwinkel), None = keiner."""
+        return None
+
     # --- gemeinsame Hilfen ---------------------------------------------------
     def _relative_base(self) -> Vec2 | None:
         """Bezugspunkt für @-Eingaben (None = relativer Nullpunkt)."""
@@ -165,7 +178,29 @@ class Tool:
         with doc.transaction(self.title):
             for e in new:
                 doc.add(e)
-        self.ctx.message(texts.MSG_CREATED.format(what=self.title))
+            closed = _close_chains(doc, [e.id for e in new if isinstance(e, (Line, Arc))])
+        self.ctx.message(texts.MSG_CLOSED if closed else texts.MSG_CREATED.format(what=self.title))
+
+
+def _close_chains(doc: Document, ids: list[str]) -> bool:
+    """Schließt eine neue Linie eine Kette aus Linien/Bögen, wird daraus eine
+    geschlossene Kontur (ein Element). Erik (25.12.): „Das gehört zusammen.“"""
+    done = False
+    for eid in ids:
+        if eid not in {e.id for e in doc.entities}:
+            continue
+        found = contour_of(doc.entities, eid)
+        if found is None:
+            continue
+        contour, sources = found
+        parts = [doc.find(i) for i in sources]
+        if len(parts) < 2 or not all(isinstance(p, (Line, Arc)) for p in parts):
+            continue
+        if len({p.layer for p in parts}) != 1:
+            continue
+        doc.replace(sources, [replace(contour, id=new_id(), layer=parts[0].layer)])
+        done = True
+    return done
 
 
 class StepTool(Tool):
@@ -191,6 +226,8 @@ class StepTool(Tool):
         self.done = False
         """Wird True, wenn ein Befehl mit ``finish_after`` ausgeführt wurde."""
         self.values: Values = []
+        self._kept = 0
+        """So viele Werte sind vom letzten Element stehen geblieben (z. B. Linienende)."""
 
     # --- Zustand -------------------------------------------------------------
     @property
@@ -259,13 +296,17 @@ class StepTool(Tool):
             self.ctx.message(str(exc))
 
     def back(self) -> bool:
-        if not self.values:
+        # Nur stehen gebliebene Werte (oder keine): rechte Maustaste beendet den Befehl
+        if len(self.values) <= self._kept:
+            self.values = []
+            self._kept = 0
             return False
         self.values.pop()
         return True
 
     def cancel(self) -> None:
         self.values.clear()
+        self._kept = 0
 
     # --- Vorschau ------------------------------------------------------------
     def _cursor_value(self, cursor: Vec2) -> Any:
@@ -289,7 +330,7 @@ class StepTool(Tool):
             return built.add if isinstance(built, Edit) else built
         # Zwischenschritt: Gummiband vom letzten Punkt zum Mauszeiger
         last = self.last_point
-        if last is not None and last.distance_to(cursor) > EPS:
+        if self.step.rubber and last is not None and last.distance_to(cursor) > EPS:
             return [Line("vorschau", self.ctx.layer, last, cursor)]
         return []
 
@@ -311,6 +352,7 @@ class StepTool(Tool):
             self.values = []
             return
         self.values = self.keep(self.values, created) if self.keep else []
+        self._kept = len(self.values)
 
 
 class PolylineTool(Tool):
@@ -381,6 +423,93 @@ class PolylineTool(Tool):
         pts = [*self.points, cursor]
         verts = tuple((p, 0.0) for p in pts)
         return [Polyline("vorschau", self.ctx.layer, verts, False)]
+
+
+class GatherTool(Tool):
+    """Elemente für einen Befehl einsammeln (alphaCAM: erst Befehl, dann Auswahl).
+
+    Jeder Klick nimmt ein Element dazu (nochmal klicken: wieder weg). Rechte
+    Maustaste oder Enter schließt die Auswahl ab und startet den eigentlichen
+    Befehl über ``done``.
+    """
+
+    def __init__(self, ctx: ToolContext, title: str, chosen: Callable[[], set[str]],
+                 toggle: Callable[[str], None], done: Callable[[], None]) -> None:
+        super().__init__(ctx)
+        self.title = title
+        self.chosen = chosen
+        self._toggle = toggle
+        self._done = done
+
+    def prompt(self) -> str:
+        return texts.P_GATHER.format(count=len(self.chosen()))
+
+    def expects(self) -> StepKind:
+        return "pick"
+
+    def click(self, p: Vec2) -> None:
+        hit = pick(self.ctx.doc.selectable_entities(), p, self.ctx.pick_tol)
+        if hit is None:
+            self.ctx.message(texts.ERR_NOTHING_PICKED)
+            return
+        self._toggle(hit.id)
+
+    def enter_text(self, text: str) -> None:
+        if not text.strip():
+            self.finish()
+        else:
+            self.ctx.message(texts.ERR_NEED_PICK)
+
+    def finish(self) -> None:
+        if self.chosen():
+            self._done()
+        else:
+            self.ctx.message(texts.P_GATHER.format(count=0))
+
+    def back(self) -> bool:
+        if not self.chosen():
+            return False  # nichts gewählt: Befehl abbrechen
+        self._done()
+        return True
+
+
+class PickTool(Tool):
+    """Elemente einzeln anklicken, jeder Klick ruft ``on_pick`` (z. B. Frässeite).
+
+    Rechte Maustaste oder Esc beendet und ruft ``on_end``.
+    """
+
+    def __init__(self, ctx: ToolContext, title: str, prompt: str,
+                 on_pick: Callable[[str], None], on_end: Callable[[], object]) -> None:
+        super().__init__(ctx)
+        self.title = title
+        self._prompt = prompt
+        self._on_pick = on_pick
+        self._on_end = on_end
+
+    def prompt(self) -> str:
+        return self._prompt
+
+    def expects(self) -> StepKind:
+        return "pick"
+
+    def click(self, p: Vec2) -> None:
+        hit = pick(self.ctx.doc.selectable_entities(), p, self.ctx.pick_tol)
+        if hit is None:
+            self.ctx.message(texts.ERR_NOTHING_PICKED)
+            return
+        self._on_pick(hit.id)
+
+    def enter_text(self, text: str) -> None:
+        if text.strip():
+            self.ctx.message(texts.ERR_NEED_PICK)
+
+    def back(self) -> bool:
+        self._on_end()
+        return False
+
+    def cancel(self) -> None:
+        self._on_end()
 
 
 @dataclass(frozen=True, slots=True)

@@ -24,11 +24,13 @@ from PySide6.QtGui import (
     QColor,
     QImage,
     QKeyEvent,
+    QLinearGradient,
     QMouseEvent,
     QPainter,
     QPainterPath,
     QPaintEvent,
     QPen,
+    QPolygonF,
     QResizeEvent,
     QTransform,
     QWheelEvent,
@@ -39,7 +41,7 @@ from openmill.cam.toolpath import ArcXY, Rapid, Toolpath
 from openmill.core.document import Document
 from openmill.core.entities import Circle, Entity, Line, Polyline, bbox, segments_of
 from openmill.core.selection import grips, move_grip, pick, select_in_box
-from openmill.core.snap import SnapMode, SnapResult, snap
+from openmill.core.snap import SnapMode, SnapResult, connected_ids, snap
 from openmill.core.vec import Vec2
 from openmill.image.background import pixel_to_world
 from openmill.io.project_file import BackgroundImage
@@ -52,8 +54,12 @@ PICK_PX = 10.0
 """Fangradius beim Anklicken in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
 GRIP_PX = 4.0
 """Halbe Kantenlänge eines Griffs in Pixeln."""
-DRAG_PX = 4.0
-"""Ab so vielen Pixeln Mausweg wird aus einem Klick ein Auswahlfenster."""
+DRAG_PX = 8.0
+"""Ab so vielen Pixeln Mausweg wird aus einem Klick ein Auswahlfenster.
+
+Erik (Video 22.12.): Ein Klick auf eine Kontur brauchte manchmal zwei Klicks –
+eine kleine Handbewegung machte aus dem Klick ein (leeres) Auswahlfenster.
+Deshalb großzügig; ein Fenster, das nichts trifft, wirkt außerdem wie ein Klick."""
 ZOOM_STEP = 1.25
 """Zoomfaktor je Mausrad-Raste."""
 
@@ -71,6 +77,9 @@ COLOR_GRIP = QColor("#2f7df6")
 COLOR_WINDOW = QColor(47, 125, 246, 40)  # Fenster links→rechts (blau)
 COLOR_CROSSING = QColor(90, 180, 90, 40)  # Fenster rechts→links (grün)
 COLOR_SNAP = QColor("#ff5cf0")
+COLOR_HOVER = QColor("#00e5ff")
+COLOR_TOOL_SIDE = QColor("#ff7043")
+"""Element unter dem Mauszeiger (Vorschau, was ein Klick trifft)."""
 COLOR_REL_ZERO = QColor("#ffd54f")
 COLOR_OVERLAY = QColor("#00e676")
 COLOR_STOCK = QColor("#d9a066")
@@ -82,7 +91,7 @@ MAX_POLY_GRIPS = 12
 Griffe: Hunderte Kästchen sähen aus wie lauter einzelne Stücke."""
 SNAP_PX = 10.0
 """Fangradius in Bildschirmpixeln (Spezifikation: Standard 10 px)."""
-MARK_PX = 6.0
+MARK_PX = 7.0
 """Halbe Größe des Fangsymbols."""
 
 
@@ -97,11 +106,17 @@ class Canvas(QWidget):
     """Der Befehl hat einen Wert bekommen oder verloren (Aufforderung neu lesen)."""
     tool_finished = Signal()
     """Der Befehl wurde mit Esc bzw. rechter Taste ganz beendet."""
+    tool_done = Signal()
+    painted = Signal()
+    """Neu gezeichnet (Lineale ziehen nach: Zoom, Verschieben, Mausposition)."""
+    """Der Befehl wurde einmal ausgeführt (z. B. Verschieben) – er bleibt aktiv."""
     rel_zero_picked = Signal(object)
     """Neuer relativer Nullpunkt wurde angeklickt (Vec2)."""
     text_typed = Signal(str)
     """Taste auf der Zeichenfläche getippt: soll in die Eingabezeile."""
     message = Signal(str)
+    pie_requested = Signal(object)
+    """Strg + rechte Maustaste: Kreismenü an dieser Bildschirmstelle (QPoint)."""
     """Meldung für die Statuszeile."""
 
     def __init__(self, doc: Document, parent: QWidget | None = None) -> None:
@@ -133,17 +148,43 @@ class Canvas(QWidget):
         self.rel_zero_locked = False
         self.background: tuple[QImage, BackgroundImage] | None = None
         """Hintergrundbild (M5.1) und seine Lage."""
+        self.bg_color = QColor(COLOR_BG)
+        self._grid = QColor(COLOR_GRID)
+        self._grid_major = QColor(COLOR_GRID_MAJOR)
+        self._entity = QColor(COLOR_ENTITY)
         self.overlay: list[Entity] = []
         """Zusätzliche Vorschau-Elemente (z. B. Ergebnis der Vektorisierung)."""
         self.stock_rect: tuple[Vec2, Vec2] | None = None
+        self.stock_color = QColor(COLOR_STOCK)
+        """Farbe des Rohteil-Rahmens (Werkstückfarbe aus dem Projekt)."""
         self.toolpaths: list[Toolpath] = []
         """Fräsbahnen zum Anzeigen (M7): Vorschub durchgezogen, Eilgang gestrichelt."""
+        self.hover_id: str | None = None
+        self.hover_ids: set[str] = set()
+        self.scale_override: float | None = None
+        """Pixel pro mm der 3D-Ansicht, solange dort gearbeitet wird (Fang-/Pickradius)."""
+        """Element unter dem Zeiger samt allen damit verbundenen (Erik, 24.12.)."""
+        """Element unter dem Mauszeiger, wird sofort andersfarbig gezeigt."""
+        self.gradient = True
+        """Hintergrund mit Farbverlauf (oben heller, unten dunkler)."""
         self.active_op: str | None = None
         """Bahn dieser Bearbeitung hervorheben."""
         """Rohteil (linke untere, rechte obere Ecke) als Rahmen (M6.2)."""
         doc.changed.connect(self._on_doc_changed)
 
     # --- Dokument und Befehl ----------------------------------------------------
+    def set_bg_color(self, name: str) -> None:
+        """Hintergrundfarbe (wie in alphaCAM frei wählbar); Raster und Linien passen sich an."""
+        color = QColor(name)
+        if not color.isValid():
+            return
+        self.bg_color = color
+        light = color.lightness() > 150
+        self._grid = color.darker(112) if light else color.lighter(130)
+        self._grid_major = color.darker(125) if light else color.lighter(165)
+        self._entity = QColor("#1b1b1b") if light else QColor(COLOR_ENTITY)
+        self.update()
+
     def set_document(self, doc: Document) -> None:
         """Anderes Dokument anzeigen (nach Öffnen oder Neu)."""
         self.doc.changed.disconnect(self._on_doc_changed)
@@ -172,6 +213,8 @@ class Canvas(QWidget):
 
     def pick_tolerance(self) -> float:
         """Fangradius in mm beim aktuellen Zoom."""
+        if self.scale_override:
+            return PICK_PX / self.scale_override
         return self.view.px_to_mm(PICK_PX)
 
     # --- Auswahl -----------------------------------------------------------------
@@ -227,6 +270,8 @@ class Canvas(QWidget):
 
     def _snapping(self) -> bool:
         """Gefangen wird beim Zeichnen, beim Ziehen eines Griffs und beim Nullpunkt-Setzen."""
+        if self.tool is not None and self.tool.expects() == "pick":
+            return False  # Element anklicken: kein Fangen, sonst trifft man das falsche
         return self.snap_source is not None and (
             self.tool is not None or self._grip is not None or self.picking_rel_zero
         )
@@ -245,12 +290,12 @@ class Canvas(QWidget):
             entities,
             src.modes(),
             SNAP_PX,
-            self.view.scale,
+            self.scale_override or self.view.scale,
             src.restrict(),
             base,
             middle_divisions=src.divisions.value(),
             distance=src.distance.value(),
-            grid=grid_step(self.view.scale),
+            grid=grid_step(self.scale_override or self.view.scale),
         )
         return self.snap_result.point
 
@@ -270,6 +315,9 @@ class Canvas(QWidget):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             return
         if button == Qt.MouseButton.RightButton:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self.pie_requested.emit(event.globalPosition().toPoint())
+                return
             self._right_click()
             return
         if button != Qt.MouseButton.LeftButton:
@@ -286,7 +334,7 @@ class Canvas(QWidget):
             self.tool.click(world)
             self.tool_state_changed.emit()
             if getattr(self.tool, "done", False):
-                self.tool_finished.emit()  # z. B. Verschieben: einmal ausgeführt, fertig
+                self.tool_done.emit()  # z. B. Verschieben: einmal ausgeführt
             self.update()
             return
         self._grip = self._grip_at(pos)
@@ -298,8 +346,10 @@ class Canvas(QWidget):
             delta = pos - self._pan_from
             self.view.pan_pixels(delta.x(), delta.y())
             self._pan_from = pos
-        self.cursor_world = self.snap_point(self._world(pos))
+        raw = self._world(pos)
+        self.cursor_world = self.snap_point(raw)
         self.cursor_moved.emit(self.cursor_world)
+        self._update_hover(raw)
         if self._grip is not None:
             self._grip_preview = self._moved_by_grip(self.cursor_world)
         elif self._press_at is not None and _dist(pos, self._press_at) > DRAG_PX:
@@ -318,7 +368,8 @@ class Canvas(QWidget):
         if self._grip is not None:
             self._finish_grip(self.snap_point(self._world(pos)))
         elif self._band_to is not None and self._press_at is not None:
-            self._finish_band(self._press_at, pos, shift)
+            if not self._finish_band(self._press_at, pos, shift):
+                self._click_select(self._world(self._press_at), shift)
         elif self._press_at is not None:
             self._click_select(self._world(pos), shift)
         self._press_at = None
@@ -329,7 +380,22 @@ class Canvas(QWidget):
 
     def leaveEvent(self, event: object) -> None:  # Qt-Methodenname
         self.cursor_world = None
+        self.hover_id = None
+        self.hover_ids = set()
         self.update()
+
+    def _update_hover(self, raw: Vec2) -> None:
+        """Element unter dem Mauszeiger merken (nicht beim Verschieben/Ziehen)."""
+        if self._pan_from is not None or self._band_to is not None or self._grip is not None:
+            self.hover_id = None
+            self.hover_ids = set()
+            return
+        entities = self.doc.selectable_entities()
+        hit = pick(entities, raw, self.pick_tolerance())
+        new_id = hit.id if hit is not None else None
+        if new_id != self.hover_id or (new_id is not None and new_id not in self.hover_ids):
+            self.hover_ids = connected_ids(new_id, entities) if new_id is not None else set()
+        self.hover_id = new_id
 
     def _right_click(self) -> None:
         if self.tool is None:
@@ -363,15 +429,19 @@ class Canvas(QWidget):
             self.selected = {hit.id}
         self.selection_changed.emit()
 
-    def _finish_band(self, start: QPointF, end: QPointF, shift: bool) -> None:
+    def _finish_band(self, start: QPointF, end: QPointF, shift: bool) -> bool:
+        """Auswahlfenster auswerten; False = es hat nichts getroffen."""
         # Links → rechts: nur ganz innen. Rechts → links: alles, was berührt wird.
         crossing = end.x() < start.x()
         ids = set(
             select_in_box(self.doc.selectable_entities(), self._world(start), self._world(end),
                           crossing)
         )
+        if not ids:
+            return False
         self.selected = (self.selected | ids) if shift else ids
         self.selection_changed.emit()
+        return True
 
     # --- Griffe ----------------------------------------------------------------------
     def _grip_at(self, pos: QPointF) -> tuple[str, int] | None:
@@ -406,19 +476,32 @@ class Canvas(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:  # Qt-Methodenname
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(self.rect(), COLOR_BG)
+        self._paint_bg(p)
         self._paint_grid(p)
         self._paint_background(p)
         self._paint_stock(p)
         self._paint_axes(p)
         self._paint_toolpaths(p)
         self._paint_entities(p)
+        self._paint_tool_sides(p)
         self._paint_rel_zero(p)
         self._paint_overlay(p)
         self._paint_preview(p)
         self._paint_band(p)
         self._paint_snap(p)
+        self.painted.emit()
         p.end()
+
+    def _paint_bg(self, p: QPainter) -> None:
+        if not self.gradient:
+            p.fillRect(self.rect(), self.bg_color)
+            return
+        grad = QLinearGradient(0.0, 0.0, 0.0, float(self.height()))
+        grad.setColorAt(0.0, self.bg_color.lighter(150) if self.bg_color.lightness() < 150
+                        else self.bg_color)
+        grad.setColorAt(1.0, self.bg_color if self.bg_color.lightness() < 150
+                        else self.bg_color.darker(118))
+        p.fillRect(self.rect(), grad)
 
     def _paint_grid(self, p: QPainter) -> None:
         step = grid_step(self.view.scale)
@@ -430,7 +513,7 @@ class Canvas(QWidget):
             while i * step <= a1:
                 v = i * step
                 is_major = abs(v / major - round(v / major)) < 1e-6
-                p.setPen(QPen(COLOR_GRID_MAJOR if is_major else COLOR_GRID, 1))
+                p.setPen(QPen(self._grid_major if is_major else self._grid, 1))
                 if vertical:
                     sx, _ = self.view.to_screen(Vec2(v, 0.0))
                     p.drawLine(QPointF(sx, 0.0), QPointF(sx, self.view.height))
@@ -476,17 +559,20 @@ class Canvas(QWidget):
 
     def _paint_entities(self, p: QPainter) -> None:
         construction = {layer.id for layer in self.doc.layers if layer.construction}
-        normal_pen = QPen(COLOR_ENTITY, 1.4)
+        normal_pen = QPen(self._entity, 1.4)
         cons_pen = QPen(COLOR_CONSTRUCTION, 1.2, Qt.PenStyle.DashLine)
         sel_pen = QPen(COLOR_SELECTED, 2.2)
+        hover_pen = QPen(COLOR_HOVER, 2.6)
         hidden = self._grip[0] if self._grip and self._grip_preview else None
         grip_list: list[Vec2] = []
         for e in self.doc.visible_entities():
             if e.id == hidden:
                 continue
             if e.id in self.selected:
-                p.setPen(sel_pen)
+                p.setPen(hover_pen if e.id in self.hover_ids else sel_pen)
                 grip_list.extend(visible_grips(e))
+            elif e.id in self.hover_ids:
+                p.setPen(hover_pen)
             else:
                 p.setPen(cons_pen if e.layer in construction else normal_pen)
             p.drawPath(self._path(e))
@@ -500,12 +586,48 @@ class Canvas(QWidget):
             p.drawRect(QRectF(sx - GRIP_PX, sy - GRIP_PX, 2 * GRIP_PX, 2 * GRIP_PX))
         p.setBrush(Qt.BrushStyle.NoBrush)
 
+    def _paint_tool_sides(self, p: QPainter) -> None:
+        """Pfeil für festgelegte Frässeite: liegt auf der Fräserseite, zeigt die Richtung."""
+        state = self.doc.state.tool_sides
+        if not state:
+            return
+        sides = {k: (a, b) for k, a, b in state}
+        p.setPen(QPen(COLOR_TOOL_SIDE, 2.0))
+        p.setBrush(COLOR_TOOL_SIDE)
+        for e in self.doc.visible_entities():
+            if e.id not in sides:
+                continue
+            marker = tool_side_marker(e, *sides[e.id])
+            if marker is None:
+                continue
+            mid, travel, normal = marker
+            sx, sy = self.view.to_screen(mid)
+            # Bildschirm: Y nach unten
+            t = QPointF(travel.x, -travel.y)
+            n = QPointF(normal.x, -normal.y)
+            base = QPointF(sx, sy) + n * 12
+            tip = base + t * 11
+            tail = base - t * 11
+            p.drawLine(tail, tip)
+            left = tip - t * 7 + QPointF(-t.y(), t.x()) * 4
+            right = tip - t * 7 - QPointF(-t.y(), t.x()) * 4
+            p.drawPolygon(QPolygonF([tip, left, right]))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+
     def _paint_preview(self, p: QPainter) -> None:
         if self.tool is None or self.cursor_world is None:
             return
         p.setPen(QPen(COLOR_PREVIEW, 1.4, Qt.PenStyle.DashLine))
         for e in self.tool.preview(self.cursor_world):
             p.drawPath(self._path(e))
+        label = self.tool.preview_label(self.cursor_world)
+        if label is not None:
+            sx, sy = self.view.to_screen(label[0])
+            p.setPen(QPen(COLOR_PREVIEW))
+            font = p.font()
+            font.setBold(True)
+            p.setFont(font)
+            p.drawText(QPointF(sx + 14, sy + 24), label[1])
 
     def _paint_band(self, p: QPainter) -> None:
         if self._press_at is None or self._band_to is None:
@@ -554,10 +676,10 @@ class Canvas(QWidget):
         x0, y0 = self.view.to_screen(Vec2(lo.x, hi.y))
         x1, y1 = self.view.to_screen(Vec2(hi.x, lo.y))
         rect = QRectF(QPointF(x0, y0), QPointF(x1, y1))
-        fill = QColor(COLOR_STOCK)
+        fill = QColor(self.stock_color)
         fill.setAlpha(22)
         p.fillRect(rect, fill)
-        pen = QPen(COLOR_STOCK, 1.5, Qt.PenStyle.DashLine)
+        pen = QPen(self.stock_color, 1.5, Qt.PenStyle.DashLine)
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(rect)
@@ -678,6 +800,46 @@ def snap_name(kind: SnapMode) -> str:
         if mode == kind:
             return texts.SNAP_NAMES[key]
     return ""
+
+
+def tool_side_marker(e: Entity, side: str, direction: str) -> tuple[Vec2, Vec2, Vec2] | None:
+    """(Mitte des längsten Stücks, Fahrtrichtung, Richtung zur Fräserseite) für den Pfeil."""
+    segs = segments_of(e)
+    if not segs:
+        return None
+    s = max(segs, key=lambda x: x.length())
+    total = s.length()
+    if total <= 1e-9:
+        return None
+    mid = s.point_at_length(total / 2)
+    if s.is_arc:
+        radial = (mid - s.center).normalized()
+        tangent = radial.perp_left() if s.sweep_rad > 0 else -radial.perp_left()
+    else:
+        tangent = (s.end - s.start).normalized()
+    left = tangent.perp_left()
+    closed = segs[0].start.distance_to(segs[-1].end) < 1e-6
+    if closed:
+        pts = [x.start for x in segs]
+        area = sum(a.cross(b) for a, b in zip(pts, pts[1:] + pts[:1], strict=True)) / 2
+        ccw = area > 0
+        if side in ("left", "right"):
+            side = "inside" if (side == "left") == ccw else "outside"
+        if side == "on":
+            want_ccw = ccw if direction == "climb" else not ccw
+        else:
+            want_ccw = (side == "inside") == (direction == "climb")
+        forward = want_ccw == ccw
+        inside_dir = left if ccw else -left
+        normal = {"inside": inside_dir, "outside": -inside_dir}.get(side, Vec2(0, 0))
+    else:
+        if side in ("left", "right"):
+            forward = (side == "left") == (direction == "climb")
+            normal = left if side == "left" else -left
+        else:
+            forward = direction == "climb"
+            normal = Vec2(0, 0)
+    return mid, tangent if forward else -tangent, normal
 
 
 def _dist(a: QPointF, b: QPointF) -> float:

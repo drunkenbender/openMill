@@ -2,9 +2,17 @@
 
 Ablauf (alles mit OpenCV, schnell genug für Fotos mit 3000×2000 Pixeln):
 
-1. Graustufen; transparente Bereiche gelten als weiß.
+1. Graustufen; transparente Bereiche gelten als weiß. Auf Wunsch wird
+   ungleichmäßiges Licht ausgeglichen (``even_light``, z. B. Leuchttisch, der
+   zum Rand hin dunkler wird).
 2. Glätten (Gaußfilter, ``smooth`` = Stärke in Pixeln) gegen Rauschen.
 3. Schwellwert: dunkler als ``threshold`` = Material (``invert`` dreht das um).
+   Oder nach Farbe (``colors``): Material ist, was einer der angeklickten
+   Farben ähnlich ist (Abstand im Lab-Farbraum bis ``color_tol``), wie die
+   Farbwahl in Aspire.
+   Danach Rauschfilter (``noise_px``: kleine Krümel und Löcher schließen) und
+   auf Wunsch alles weg, was den Bildrand berührt (``drop_border``: Tischkante,
+   Schatten am Rand).
 4. Umrisse suchen, Inseln/Löcher eingeschlossen (``cv2.RETR_CCOMP``).
 5. Kleine Flecken unter ``min_area_mm2`` fallen weg (auch kleine Löcher).
 6. Treppenstufen der Pixel glätten (gleitender Mittelwert entlang des Umrisses).
@@ -52,6 +60,21 @@ class VectorizeParams:
     """Maßstab: so viele mm ist ein Pixel."""
     simplify_tol: float = 0.05
     """Erlaubte Abweichung beim Zusammenfassen zu Linien und Bögen (mm)."""
+    mode: str = "brightness"
+    """``brightness`` (Schwellwert) oder ``color`` (angeklickte Farben)."""
+    colors: tuple[tuple[int, int, int], ...] = ()
+    """Farben des Materials (B, G, R wie in OpenCV) für ``mode="color"``."""
+    color_tol: float = 25.0
+    """Wie stark eine Farbe abweichen darf (Abstand im Lab-Farbraum, 5–100)."""
+    even_light: bool = False
+    """Ungleichmäßige Beleuchtung ausgleichen (nur Schwellwert)."""
+    noise_px: int = 0
+    """Rauschfilter: Krümel und Löcher bis zu dieser Größe (Pixel) entfernen."""
+    drop_border: bool = False
+    """Flächen weglassen, die den Bildrand berühren."""
+
+
+MODES = ("brightness", "color")
 
 
 def to_gray(img: np.ndarray) -> np.ndarray:
@@ -69,14 +92,118 @@ def to_gray(img: np.ndarray) -> np.ndarray:
     return gray
 
 
+def to_bgr(img: np.ndarray) -> np.ndarray:
+    """Bild (Grau, BGR oder BGRA) → BGR uint8. Transparenz zählt als weiß."""
+    if img.ndim == 2:
+        return cv2.cvtColor(to_gray(img), cv2.COLOR_GRAY2BGR)
+    if img.shape[2] == 4:
+        alpha = img[:, :, 3:4].astype(np.float32) / 255.0
+        bgr = img[:, :, :3].astype(np.float32) * alpha + 255.0 * (1.0 - alpha)
+        return bgr.astype(np.uint8)
+    return img[:, :, :3]
+
+
+def even_out(gray: np.ndarray) -> np.ndarray:
+    """Ungleichmäßiges Licht ausgleichen.
+
+    Die Helligkeit des (hellen) Untergrunds wird als glatte Fläche geschätzt:
+    eine Fläche 2. Grades durch die helleren Bildpunkte (das Werkzeug ist
+    dunkler und fällt so heraus). Dann wird das Bild durch diese Fläche
+    geteilt. Unabhängig davon, wie groß das Werkzeug im Bild ist.
+    """
+    h, w = gray.shape
+    f = min(1.0, 120.0 / max(h, w))
+    small = cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_AREA).astype(np.float64)
+    sh, sw = small.shape
+    yy, xx = np.mgrid[0:sh, 0:sw]
+    x = (xx.ravel() + 0.5) / sw - 0.5
+    y = (yy.ravel() + 0.5) / sh - 0.5
+    v = small.ravel()
+    basis = np.column_stack([np.ones_like(x), x, y, x * x, x * y, y * y])
+    use = v >= np.percentile(v, 40)
+    coef = np.zeros(6)
+    for _ in range(3):  # Ausreißer (Werkzeug, Schatten) schrittweise weglassen
+        coef, *_ = np.linalg.lstsq(basis[use], v[use], rcond=None)
+        fit = basis @ coef
+        use = v >= fit - 0.1 * max(float(np.median(fit)), 1.0)
+    X = ((np.arange(w) + 0.5) / w - 0.5)[None, :].astype(np.float32)
+    Y = ((np.arange(h) + 0.5) / h - 0.5)[:, None].astype(np.float32)
+    c = coef.astype(np.float32)
+    bright = (c[0] + c[1] * X + c[3] * X * X) + (c[2] * Y + c[5] * Y * Y) + c[4] * X * Y
+    out: np.ndarray = gray.astype(np.float32) / np.maximum(bright, 1.0) * 255.0
+    result: np.ndarray = np.clip(out, 0, 255).astype(np.uint8)
+    return result
+
+
+def color_mask(img: np.ndarray, colors: tuple[tuple[int, int, int], ...],
+               tol: float, smooth: float = 0.0) -> np.ndarray:
+    """255, wo das Bild einer der Farben (BGR) ähnlich ist (Abstand im Lab-Farbraum)."""
+    bgr = to_bgr(img)
+    if smooth > 0:
+        bgr = cv2.GaussianBlur(bgr, (0, 0), sigmaX=smooth)
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+    mask = np.zeros(lab.shape[:2], dtype=bool)
+    for c in colors:
+        px = np.array([[list(c)]], dtype=np.uint8)
+        ref = cv2.cvtColor(px, cv2.COLOR_BGR2LAB).astype(np.float32)[0, 0]
+        dist = np.sqrt(np.sum((lab - ref) ** 2, axis=2))
+        mask |= dist <= tol
+    return mask.astype(np.uint8) * 255
+
+
+def clean_mask(mask: np.ndarray, noise_px: int, drop_border: bool) -> np.ndarray:
+    """Rauschfilter (Öffnen und Schließen) und Flächen am Bildrand entfernen."""
+    if noise_px > 0:
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * noise_px + 1, 2 * noise_px + 1))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, k)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, k)
+    if drop_border:
+        count, labels = cv2.connectedComponents(mask, connectivity=8)
+        if count > 1:
+            edge = np.unique(np.concatenate(
+                [labels[0, :], labels[-1, :], labels[:, 0], labels[:, -1]]))
+            touching = np.isin(labels, edge[edge != 0])
+            mask = mask.copy()
+            mask[touching] = 0
+    return mask
+
+
 def material_mask(img: np.ndarray, p: VectorizeParams) -> np.ndarray:
     """Schwarz-Weiß-Maske: 255 = Material. Gut für die Live-Vorschau."""
-    gray = to_gray(img)
-    if p.smooth > 0:
-        gray = cv2.GaussianBlur(gray, (0, 0), sigmaX=p.smooth)
-    mode = cv2.THRESH_BINARY if p.invert else cv2.THRESH_BINARY_INV
-    _, mask = cv2.threshold(gray, p.threshold, 255, mode)
-    return mask
+    if p.mode == "color":
+        mask = color_mask(img, p.colors, p.color_tol, p.smooth)
+    else:
+        gray = to_gray(img)
+        if p.even_light:
+            gray = even_out(gray)
+        if p.smooth > 0:
+            gray = cv2.GaussianBlur(gray, (0, 0), sigmaX=p.smooth)
+        mode = cv2.THRESH_BINARY if p.invert else cv2.THRESH_BINARY_INV
+        _, mask = cv2.threshold(gray, p.threshold, 255, mode)
+    return clean_mask(mask, p.noise_px, p.drop_border)
+
+
+def pixel_color(img: np.ndarray, u: float, v: float,
+                radius: int = 2) -> tuple[int, int, int] | None:
+    """Mittlere Farbe (B, G, R) um einen Bildpunkt; None außerhalb des Bildes."""
+    h, w = img.shape[:2]
+    col, row = int(u), int(v)
+    if not (0 <= row < h and 0 <= col < w):
+        return None
+    patch = to_bgr(img)[max(0, row - radius):row + radius + 1,
+                        max(0, col - radius):col + radius + 1]
+    mean = patch.reshape(-1, 3).mean(axis=0)
+    return (int(mean[0] + 0.5), int(mean[1] + 0.5), int(mean[2] + 0.5))
+
+
+def tint(img: np.ndarray, mask: np.ndarray, rgb: tuple[int, int, int] = (220, 60, 60),
+         alpha: float = 0.6) -> np.ndarray:
+    """Bild mit rot eingefärbtem Material (Vorschau wie in Aspire), Ergebnis BGR."""
+    bgr = to_bgr(img).astype(np.float32)
+    color = np.array([rgb[2], rgb[1], rgb[0]], dtype=np.float32)
+    sel = mask > 0
+    bgr[sel] = bgr[sel] * (1 - alpha) + color * alpha
+    return bgr.astype(np.uint8)
 
 
 def _smooth_ring(pts: np.ndarray, window: int) -> np.ndarray:

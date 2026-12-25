@@ -6,19 +6,22 @@ Shadowboard (Werkzeugtafel), das passt, ohne Alarm an der Maschine.
 ## Am PC
 
 - [ ] OpenMill installiert (Windows: `OpenMill-Setup.exe`, Mint: `.deb`) und startet.
-- [ ] Reiter **1 Projekt & Rohteil**: Rohteilgröße und Material stimmen, Nullpunkt
+- [ ] Reiter **Projekt → Maschine & Rohteil**: Rohteilgröße und Material stimmen, Nullpunkt
       wie an der Maschine (Vorgabe: oben links, Z0 = Oberseite).
-- [ ] **Maschine bearbeiten**: Verfahrwege, Höchstdrehzahl, max. Vorschub und
-      Eilgang eingetragen (gelbe Warnung unten ist weg).
-- [ ] Reiter **4 Werkzeuge**: T1/T2 = Werkzeuge im Magazin, Durchmesser
+- [ ] **Maschine bearbeiten**: AL1290 ist vorgegeben (1270 × 925 × 124 mm, 6000 mm/min);
+      Höchstdrehzahl der Spindel noch eintragen (dann ist die gelbe Warnung unten weg).
+- [ ] **NC-Pfade → Werkzeug definieren**: T1/T2 = Werkzeuge im Magazin, Durchmesser
       nachgemessen, **Korrektur (D)** wie an der Maschine (Referenz: T1 D10, T2 D6).
-- [ ] Foto des Werkzeugs → **2 Bild vektorisieren** → Kontur übernehmen.
-- [ ] **3 Zeichnen**: Kontur mit Offset +1 mm aufweiten, Griffmulden (Kreise)
+- [ ] Foto des Werkzeugs → Reiter **Projekt → Bild einfügen / Vektorisieren** → aufs Werkzeug klicken (Farbe) oder
+      Schwellwert → Kontur übernehmen.
+- [ ] **Bearbeiten**: Kontur mit Offset +1 mm aufweiten, Griffmulden (Kreise)
       mit „Vereinigen“ anfügen.
-- [ ] **5 Bearbeitungen**: T01 Tasche (Aufmaß 0,5), T02 Kontur innen zum Schlichten.
-- [ ] **6 Simulation**: „Bis Ende“, Ergebnis sieht richtig aus; Prüfungen
-      gelesen (Eilgang durch Material darf nicht vorkommen).
-- [ ] **7 G-Code ausgeben**: speichern (`.anc`), mit dem alphaCAM-Programm
+- [ ] **NC-Pfade → Vorlagen**: Kontur anklicken, „Tasche D10 + D06 T..“ doppelklicken
+      (T01 Tasche mit Aufmaß 0,5, T02 Kontur innen zum Schlichten).
+- [ ] **Projektmanager → Simulation** (links unten): Start, in der **3D-Simulation** zusehen
+      (Werkzeug mit Halter, Farbe je Werkzeug, mit der Maus drehen); „Bis Ende“, Ergebnis
+      sieht richtig aus; Prüfungen gelesen (Eilgang durch Material darf nicht vorkommen).
+- [ ] **Projekt → G-Code speichern**: (`.anc`), mit dem alphaCAM-Programm
       vergleichen (Aufbau Kopf/Werkzeugwechsel/Ende gleich).
 
 ## An der Maschine

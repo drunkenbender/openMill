@@ -23,7 +23,7 @@ from openmill.core.edit import Affine2
 from openmill.core.entities import Arc, Circle, Entity, Line, Polyline, is_closed
 from openmill.core.offset import offset
 from openmill.core.polygon import closed_polyline, contains, signed_area
-from openmill.core.units import new_id
+from openmill.core.units import EPS, new_id
 from openmill.core.vec import Vec2
 from openmill.ui import texts
 from openmill.ui.tools.base import (
@@ -109,16 +109,80 @@ def _copy(ctx: ToolContext) -> Tool:
     )
 
 
+ANGLE_SNAP_STEP = 45.0
+ANGLE_SNAP_DEG = 4.0
+"""Drehen: im Abstand von höchstens so vielen Grad rastet der Winkel sanft auf 45°-Schritte."""
+
+
+def soft_snap_angle(deg: float) -> float:
+    """Winkel 0 … 360°, nahe an Vielfachen von 45° wird eingerastet (Erik 25.12.)."""
+    deg %= 360.0
+    nearest = round(deg / ANGLE_SNAP_STEP) * ANGLE_SNAP_STEP
+    if abs(deg - nearest) <= ANGLE_SNAP_DEG:
+        deg = nearest % 360.0
+    return deg
+
+
+def clockwise_deg(c: Vec2, p: Vec2) -> float:
+    """Winkel von c nach p, 0° = rechts, im Uhrzeigersinn steigend (Erik, Video 4)."""
+    return soft_snap_angle(-(p - c).angle_deg())
+
+
+class RotateTool(StepTool):
+    """Drehen mit Hilfslinien: waagerechte Bezugslinie, Linie zum Zeiger, Winkelbogen
+    und Winkelanzeige; der Winkel rastet sanft alle 45° ein (Erik, Video 25.12.).
+
+    Erik (Video 4, 25.12.): der Winkel steigt im Uhrzeigersinn, auch bei der Eingabe.
+    """
+
+    def _angle(self, cursor: Vec2) -> float | None:
+        if len(self.values) != 1:
+            return None
+        c = _pt(self.values, 0)
+        if c.distance_to(cursor) < EPS:
+            return None
+        return clockwise_deg(c, cursor)
+
+    def preview(self, cursor: Vec2) -> list[Entity]:
+        shapes = super().preview(cursor)
+        ang = self._angle(cursor)
+        if ang is None:
+            return shapes
+        c = _pt(self.values, 0)
+        r = c.distance_to(cursor)
+        layer = self.ctx.layer
+        guides: list[Entity] = [
+            Line("hilfe_0", layer, c, Vec2(c.x + r, c.y)),
+            Line("hilfe_w", layer, c, Vec2.from_polar(r, -ang, c)),
+        ]
+        if 0.5 < ang < 359.5:
+            guides.append(Arc("hilfe_b", layer, c, r * 0.35, 360.0 - ang, 360.0))
+        return shapes + guides
+
+    def preview_label(self, cursor: Vec2) -> tuple[Vec2, str] | None:
+        ang = self._angle(cursor)
+        if ang is None:
+            return None
+        text = f"{ang:.1f}°".replace(".", ",").replace(",0°", "°")
+        return cursor, text
+
+
 def _rotate(ctx: ToolContext) -> Tool:
-    return _transform_tool(
+    def build(v: Values, _layer: str) -> Edit:
+        m = Affine2.rotate(-_num(v, 1), _pt(v, 0))
+        src = _selected(ctx)
+        return Edit([e.id for e in src], [edit.transform(e, m) for e in src])
+
+    return RotateTool(
         ctx,
         texts.TOOL_ROTATE,
         [
             Step("point", texts.P_ROTATE_CENTER),
             Step("number", texts.P_ROTATE_ANGLE,
-                 from_point=lambda v, p: (p - _pt(v, 0)).angle_deg()),
+                 from_point=lambda v, p: clockwise_deg(_pt(v, 0), p)),
         ],
-        lambda v: Affine2.rotate(_num(v, 1), _pt(v, 0)),
+        build,
+        finish_after=True,
     )
 
 
@@ -133,11 +197,22 @@ def _mirror(ctx: ToolContext, copy: bool) -> Tool:
 
 
 def _scale(ctx: ToolContext) -> Tool:
+    # Erik (Video 3, 25.12.): keine Gummilinie zum Zeiger; Schloss offen → X und Y getrennt
+    if ctx.scale_locked:
+        return _transform_tool(
+            ctx,
+            texts.TOOL_SCALE,
+            [Step("point", texts.P_SCALE_BASE),
+             Step("number", texts.P_SCALE_FACTOR, rubber=False)],
+            lambda v: Affine2.scale(_num(v, 1), _pt(v, 0)),
+        )
     return _transform_tool(
         ctx,
         texts.TOOL_SCALE,
-        [Step("point", texts.P_BASE_POINT), Step("number", texts.P_SCALE_FACTOR)],
-        lambda v: Affine2.scale(_num(v, 1), _pt(v, 0)),
+        [Step("point", texts.P_SCALE_BASE),
+         Step("number", texts.P_SCALE_FACTOR_X, rubber=False),
+         Step("number", texts.P_SCALE_FACTOR_Y, rubber=False)],
+        lambda v: Affine2.scale_xy(_num(v, 1), _num(v, 2), _pt(v, 0)),
     )
 
 
@@ -387,8 +462,15 @@ def _boolean(ctx: ToolContext, title: str, op: object, second_prompt: str) -> To
     einzelnen Linien und Bögen.
     """
     selected = _selected(ctx)
-    if len(selected) >= 2:
+    if selected:
+        # Erik (25.12.): erst alle Konturen wählen, rechte Maustaste rechnet –
+        # auch mit mehr als zwei Konturen.
         found = build_contours(selected)
+        if len(found.contours) < 2:
+            def refuse(_src: list[Entity]) -> Edit:
+                raise ValueError(texts.ERR_BOOLEAN_TWO)
+
+            return InstantTool(ctx, title, refuse)
         if len(found.contours) >= 2:
             contours = sorted(found.contours, key=lambda c: -abs(signed_area(c)))
 
@@ -459,10 +541,11 @@ EDIT_TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec("fillet", _T, texts.TOOL_FILLET, _fillet),
     ToolSpec("chamfer", _T, texts.TOOL_CHAMFER, _chamfer),
     ToolSpec("offset", _K, texts.TOOL_OFFSET, _offset),
-    ToolSpec("union", _K, texts.TOOL_UNION, _union),
-    ToolSpec("difference", _K, texts.TOOL_DIFFERENCE, _difference),
-    ToolSpec("intersection", _K, texts.TOOL_INTERSECTION, _intersection),
-    ToolSpec("xor", _K, texts.TOOL_XOR, _xor),
+    ToolSpec("union", _K, texts.TOOL_UNION, _union, needs_selection=True),
+    ToolSpec("difference", _K, texts.TOOL_DIFFERENCE, _difference, needs_selection=True),
+    ToolSpec("intersection", _K, texts.TOOL_INTERSECTION, _intersection,
+             needs_selection=True),
+    ToolSpec("xor", _K, texts.TOOL_XOR, _xor, needs_selection=True),
 )
 """Alle Bearbeitungsbefehle in Menü-Reihenfolge."""
 

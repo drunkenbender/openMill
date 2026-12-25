@@ -1,11 +1,40 @@
 {
   "format_version": 1,
   "materials": [
-    { "name": "MDF", "cutting_speed": 350.0, "plunge_factor": 0.3 },
-    { "name": "Sperrholz", "cutting_speed": 300.0, "plunge_factor": 0.3 },
-    { "name": "Weichholz", "cutting_speed": 300.0, "plunge_factor": 0.3 },
-    { "name": "Hartholz", "cutting_speed": 250.0, "plunge_factor": 0.25 },
-    { "name": "Kunststoff (POM, PE)", "cutting_speed": 250.0, "plunge_factor": 0.3 },
-    { "name": "Aluminium", "cutting_speed": 150.0, "plunge_factor": 0.2 }
+    {
+      "name": "Schaumstoff (PE, Matten)",
+      "cutting_speed": 500.0,
+      "plunge_factor": 0.5
+    },
+    {
+      "name": "MDF",
+      "cutting_speed": 350.0,
+      "plunge_factor": 0.3
+    },
+    {
+      "name": "Sperrholz",
+      "cutting_speed": 300.0,
+      "plunge_factor": 0.3
+    },
+    {
+      "name": "Weichholz",
+      "cutting_speed": 300.0,
+      "plunge_factor": 0.3
+    },
+    {
+      "name": "Hartholz",
+      "cutting_speed": 250.0,
+      "plunge_factor": 0.25
+    },
+    {
+      "name": "Kunststoff (POM, PE)",
+      "cutting_speed": 250.0,
+      "plunge_factor": 0.3
+    },
+    {
+      "name": "Aluminium",
+      "cutting_speed": 150.0,
+      "plunge_factor": 0.2
+    }
   ]
 }

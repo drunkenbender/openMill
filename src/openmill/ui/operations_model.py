@@ -17,6 +17,7 @@ from openmill.cam.compute import compute_operation, signature
 from openmill.cam.machine import Machine
 from openmill.cam.operations import Operation
 from openmill.cam.order import order_operations
+from openmill.cam.templates import Template, apply_template
 from openmill.cam.toolpath import Toolpath
 from openmill.cam.tools import CuttingData, Material, Tool, compute_cutting
 from openmill.core.units import new_id
@@ -24,7 +25,7 @@ from openmill.io.project_file import Project
 from openmill.ui import texts
 from openmill.ui.data_store import DataStore
 
-STATE_OK, STATE_STALE, STATE_NEW = "ok", "stale", "new"
+STATE_OK, STATE_STALE, STATE_NEW, STATE_MISSING = "ok", "stale", "new", "missing"
 
 
 class OperationsModel(QObject):
@@ -64,10 +65,22 @@ class OperationsModel(QObject):
 
     def cutting(self, tool: Tool) -> CuttingData:
         material = self.store.material(self.project.stock.material) or Material("MDF", 350, 0.3)
-        return compute_cutting(tool, material, self.machine().max_rpm)
+        c = compute_cutting(tool, material, self.machine().max_rpm)
+        limit = self.machine().max_feed
+        if limit > 0 and c.feed_xy > limit:
+            # Erik (Video 22.12.): nicht schneller fahren, als die Maschine kann
+            c = replace(c, feed_xy=float(limit), feed_z=min(c.feed_z, float(limit)))
+        return c
+
+    def missing(self, op: Operation) -> bool:
+        """Alle Konturen der Bearbeitung sind gelöscht (Rückgängig holt sie zurück)."""
+        ids = {e.id for e in self.project.document.entities}
+        return not any(g in ids for g in op.geometry)
 
     def state(self, op: Operation) -> str:
-        """``ok``, ``stale`` (Eingaben geändert) oder ``new`` (nie berechnet)."""
+        """``ok``, ``stale`` (Eingaben geändert), ``new`` (nie berechnet) oder ``missing``."""
+        if self.missing(op):
+            return STATE_MISSING
         path = self.paths.get(op.id)
         tool = self.tool(op)
         if path is None or tool is None:
@@ -103,10 +116,37 @@ class OperationsModel(QObject):
         op = Operation(
             id=new_id(), name=self.next_name(kind), type=kind, tool=tool,
             geometry=tuple(geometry), depth=depth,
+            direction="conventional",  # Erik (Video 22.12.): Gegenlauf als Vorgabe
             stepdown=min(abs(depth), self.store.tools[tool].max_stepdown)
             if tool in self.store.tools else abs(depth),
         )
-        return self.add(op)
+        return self.add(self.with_tool_side(op))
+
+    def with_tool_side(self, op: Operation) -> Operation:
+        """Kontur: festgelegte Frässeite der Geometrie übernehmen (NC-Pfade → Frässeite)."""
+        if op.type != "profile":
+            return op
+        doc = self.project.document
+        found = {doc.tool_side_of(g) for g in op.geometry}
+        if len(found) != 1 or None in found:
+            return op
+        side, direction = next(iter(found))  # type: ignore[misc]
+        return replace(op, side=side, direction=direction)
+
+    def from_template(self, template: Template,
+                      geometry: list[str]) -> tuple[list[Operation], list[float]]:
+        """Bearbeitungen aus einer Fräs-Vorlage anlegen und berechnen.
+
+        Gibt die neuen Bearbeitungen und die Durchmesser ohne passendes Werkzeug zurück.
+        """
+        ops, missing = apply_template(template, geometry, self.store.tools.values(), new_id)
+        ops = [self.with_tool_side(op) for op in ops]
+        for op in ops:
+            self.ops.append(op)
+            self.compute(op.id)
+        if ops:
+            self.modified.emit()
+        return ops, missing
 
     def update(self, op: Operation) -> None:
         """Geänderte Bearbeitung übernehmen und neu berechnen."""
@@ -177,14 +217,16 @@ class OperationsModel(QObject):
     def compute_stale(self) -> None:
         """Alle veralteten und nie berechneten Bahnen neu berechnen."""
         for op in list(self.ops):
-            if self.state(op) != STATE_OK:
+            if self.state(op) in (STATE_STALE, STATE_NEW):
                 self.compute(op.id)
 
     def program_paths(self) -> list[Toolpath]:
         """Bahnen aller eingeschalteten Bearbeitungen in Listenreihenfolge (für den G-Code)."""
         self.compute_stale()
-        return [self.paths[o.id] for o in self.ops if o.enabled and o.id in self.paths]
+        return [self.paths[o.id] for o in self.ops
+                if o.enabled and o.id in self.paths and not self.missing(o)]
 
     def visible_paths(self) -> list[Toolpath]:
-        """Bahnen zum Anzeigen (eingeschaltete, schon berechnete)."""
-        return [self.paths[o.id] for o in self.ops if o.enabled and o.id in self.paths]
+        """Bahnen zum Anzeigen (eingeschaltete, berechnete, Kontur noch vorhanden)."""
+        return [self.paths[o.id] for o in self.ops
+                if o.enabled and o.id in self.paths and not self.missing(o)]

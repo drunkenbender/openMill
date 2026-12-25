@@ -12,7 +12,7 @@ Mehrere Schritte (z. B. „Verschieben“ vieler Elemente) lassen sich mit
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 
@@ -44,6 +44,11 @@ class DocState:
 
     layers: tuple[Layer, ...]
     entities: tuple[Entity, ...]
+    depths: tuple[tuple[str, float], ...] = ()
+    """Tiefe je Element in mm (Z-Ausdehnung für die 3D-Ansicht, Erik 25.12.)."""
+    tool_sides: tuple[tuple[str, str, str], ...] = ()
+    """Frässeite je Element: (ID, Seite, Fräsrichtung) wie in Bearbeitungen
+    (Seite outside/inside/on/left/right, Richtung climb/conventional)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +61,12 @@ DEFAULT_LAYERS: tuple[Layer, ...] = (
     Layer("L1", "Konturen"),
     Layer("L2", "Hilfslinien", construction=True),
 )
+
+
+def _clean(depths: dict[str, float], entities: Iterable[Entity]) -> tuple[tuple[str, float], ...]:
+    """Tiefen nur für vorhandene Elemente, in fester Reihenfolge."""
+    ids = {e.id for e in entities}
+    return tuple(sorted((k, v) for k, v in depths.items() if k in ids))
 
 
 class Document:
@@ -125,17 +136,55 @@ class Document:
         ok = {layer.id for layer in self.layers if not layer.construction}
         return [e for e in self._state.entities if e.layer in ok]
 
+    def depth_of(self, id: str) -> float | None:
+        """Tiefe des Elements in mm (positiv), None = keine festgelegt."""
+        for key, value in self._state.depths:
+            if key == id:
+                return value
+        return None
+
+    def set_depth(self, ids: list[str], depth: float | None) -> None:
+        """Tiefe (Z-Ausdehnung) für Elemente festlegen; None oder 0 entfernt sie."""
+        self._check_ids(ids)
+        depths = dict(self._state.depths)
+        for i in ids:
+            if depth is None or depth <= 0:
+                depths.pop(i, None)
+            else:
+                depths[i] = float(depth)
+        self._commit("Tiefe", replace(self._state, depths=_clean(depths, self.entities)))
+
+    def tool_side_of(self, id: str) -> tuple[str, str] | None:
+        """Frässeite und Fräsrichtung des Elements, None = nicht festgelegt."""
+        for key, side, direction in self._state.tool_sides:
+            if key == id:
+                return side, direction
+        return None
+
+    def set_tool_side(self, ids: list[str], side: str | None, direction: str = "climb") -> None:
+        """Frässeite festlegen (alphaCAM „Werkzeug Orientierung“); None entfernt sie."""
+        self._check_ids(ids)
+        sides = {k: (a, b) for k, a, b in self._state.tool_sides}
+        for i in ids:
+            if side is None:
+                sides.pop(i, None)
+            else:
+                sides[i] = (side, direction)
+        known = {e.id for e in self.entities}
+        self._commit("Frässeite", replace(self._state, tool_sides=tuple(
+            sorted((k, a, b) for k, (a, b) in sides.items() if k in known))))
+
     # --- Elemente ändern ---------------------------------------------------
     def add(self, e: Entity) -> None:
         """Element hinzufügen."""
         self._check_new([e], ignore=set())
-        self._commit("Hinzufügen", DocState(self.layers, (*self.entities, e)))
+        self._commit("Hinzufügen", replace(self._state, entities=(*self.entities, e)))
 
     def remove(self, ids: list[str]) -> None:
         """Elemente löschen."""
         drop = self._check_ids(ids)
         kept = tuple(e for e in self.entities if e.id not in drop)
-        self._commit("Löschen", DocState(self.layers, kept))
+        self._commit("Löschen", replace(self._state, entities=kept))
 
     def replace(self, old_ids: list[str], new: list[Entity]) -> None:
         """Elemente ersetzen (z. B. nach Trimmen oder Verschieben).
@@ -156,20 +205,37 @@ class Document:
                 result.append(e)
         if not inserted:
             result.extend(new)
-        self._commit("Ändern", DocState(self.layers, tuple(result)))
+        # Tiefe übernehmen: Hatten alle ersetzten Elemente dieselbe Tiefe,
+        # bekommen die neuen sie auch (Verschieben, Trimmen, Vereinigen …).
+        depths = dict(self._state.depths)
+        old = {depths[i] for i in drop if i in depths}
+        if len(old) == 1 and len([i for i in drop if i in depths]) == len(drop):
+            value = old.pop()
+            for e in new:
+                depths.setdefault(e.id, value)
+        sides = {k: (a, b) for k, a, b in self._state.tool_sides}
+        old_sides = {sides[i] for i in drop if i in sides}
+        if len(old_sides) == 1 and all(i in sides for i in drop):
+            value_s = old_sides.pop()
+            for e in new:
+                sides.setdefault(e.id, value_s)
+        ids = {e.id for e in result}
+        self._commit("Ändern", replace(
+            self._state, entities=tuple(result), depths=_clean(depths, result),
+            tool_sides=tuple(sorted((k, a, b) for k, (a, b) in sides.items() if k in ids))))
 
     # --- Ebenen ändern -----------------------------------------------------
     def add_layer(self, layer: Layer) -> None:
         """Neue Ebene anlegen."""
         if any(existing.id == layer.id for existing in self.layers):
             raise ValueError(f"Ebene {layer.id!r} gibt es schon.")
-        self._commit("Ebene anlegen", DocState((*self.layers, layer), self.entities))
+        self._commit("Ebene anlegen", replace(self._state, layers=(*self.layers, layer)))
 
     def update_layer(self, layer: Layer) -> None:
         """Ebene mit gleicher ID ersetzen (Name, sichtbar, gesperrt, Hilfslinien)."""
         self.layer(layer.id)  # prüft, ob es sie gibt
         layers = tuple(layer if old.id == layer.id else old for old in self.layers)
-        self._commit("Ebene ändern", DocState(layers, self.entities))
+        self._commit("Ebene ändern", replace(self._state, layers=layers))
 
     def remove_layer(self, id: str) -> None:
         """Leere Ebene löschen. Die letzte Ebene bleibt immer erhalten."""
@@ -179,7 +245,7 @@ class Document:
         if len(self.layers) == 1:
             raise ValueError("Die letzte Ebene kann nicht gelöscht werden.")
         layers = tuple(layer for layer in self.layers if layer.id != id)
-        self._commit("Ebene löschen", DocState(layers, self.entities))
+        self._commit("Ebene löschen", replace(self._state, layers=layers))
 
     def rename_layer(self, id: str, name: str) -> None:
         """Ebene umbenennen."""

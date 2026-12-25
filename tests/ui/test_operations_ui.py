@@ -1,4 +1,4 @@
-"""M7.4: Bearbeitungen in Seitenleiste und Reiter „5 Bearbeitungen“."""
+"""M7.4: Bearbeitungen in der Seitenleiste und im Einstellfenster (ab 0.9.2 mit Reitern)."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,7 +12,8 @@ from openmill.core.construct import rectangle
 from openmill.core.entities import Polyline
 from openmill.core.vec import Vec2
 from openmill.ui import texts
-from openmill.ui.main_window import OPS_TAB, MainWindow
+from openmill.ui.dialogs.operation_dialog import OperationDialog
+from openmill.ui.main_window import MainWindow
 from openmill.ui.operations_model import STATE_OK, STATE_STALE
 
 
@@ -34,16 +35,20 @@ def add_square(w: MainWindow, x: float, y: float, size: float) -> Polyline:
 
 
 def make_op(w: MainWindow, kind: str, sq: Polyline) -> str:
-    page = w.operations_page
-    page.canvas.set_selection({sq.id})
-    op = page.create_op(kind)
+    w.canvas.set_selection({sq.id})
+    op = w.new_operation(kind)
     assert op is not None
+    w.operation_dialog.close()
     return op.id
 
 
-def test_tab_and_dock(window: MainWindow) -> None:
-    assert window.tabs.widget(OPS_TAB) is window.operations_page
-    assert window.dock_operations.widget() is window.operations_panel
+def test_side_panel_tabs(window: MainWindow) -> None:
+    assert window.dock_side.widget() is window.side_tabs
+    tabs = [window.side_tabs.tabToolTip(i) for i in range(window.side_tabs.count())]
+    assert tabs == [texts.DOCK_LAYERS, texts.DOCK_TEMPLATES, texts.DOCK_OPERATIONS,
+                    texts.DOCK_SIM]
+    assert all(not window.side_tabs.tabIcon(i).isNull()
+               for i in range(window.side_tabs.count()))
 
 
 def test_create_pocket_shows_path(window: MainWindow) -> None:
@@ -54,14 +59,24 @@ def test_create_pocket_shows_path(window: MainWindow) -> None:
     assert window.canvas.toolpaths and window.canvas.toolpaths[0].op_id == op_id
     assert window.operations_panel.tree.topLevelItemCount() == 1
     assert window.is_modified()
-    assert window.operations_page.name.text() == texts.OP_DEFAULT_NAME.format(kind="Tasche", n=1)
+    assert window.ops_model.ops[0].name == texts.OP_DEFAULT_NAME.format(kind="Tasche", n=1)
+
+
+def test_new_operation_opens_dialog_with_tabs(window: MainWindow) -> None:
+    sq = add_square(window, 20, -80, 60)
+    window.canvas.set_selection({sq.id})
+    window.new_operation("pocket")
+    dialog = window.operation_dialog
+    assert isinstance(dialog, OperationDialog) and dialog.isVisible()
+    assert [dialog.tabs.tabText(i) for i in range(dialog.tabs.count())] == [
+        texts.OPD_TAB_GENERAL, texts.OPD_TAB_HEIGHTS, texts.OPD_TAB_DATA, texts.OPD_TAB_TOOL]
+    assert dialog.name.text() == texts.OP_DEFAULT_NAME.format(kind="Tasche", n=1)
+    dialog.close()
 
 
 def test_need_selection(window: MainWindow) -> None:
-    messages: list[str] = []
-    window.operations_page.message.connect(messages.append)
-    assert window.operations_page.create_op("profile") is None
-    assert "Konturen" in messages[-1]
+    assert window.new_operation("profile") is None
+    assert "Konturen" in window.statusBar().currentMessage()
 
 
 def test_changed_contour_marks_stale_and_update_recomputes(window: MainWindow) -> None:
@@ -98,10 +113,12 @@ def test_unchecked_operation_is_left_out(window: MainWindow, qtbot: QtBot) -> No
 def test_form_apply_changes_depth(window: MainWindow) -> None:
     sq = add_square(window, 0, -50, 50)
     op_id = make_op(window, "pocket", sq)
-    page = window.operations_page
-    page.depth_spin.setValue(-4.0)
-    page.stepdown.setValue(2.0)
-    page.apply()
+    dialog = window.open_operation_dialog(op_id)
+    assert dialog is not None
+    dialog.depth_spin.setValue(-4.0)
+    dialog.stepdown.setValue(2.0)
+    assert dialog.passes.text() == "2"
+    dialog.accept()
     path = window.ops_model.paths[op_id]
     cut = [m.z for m in path.motions() if not isinstance(m, Rapid)]
     assert min(cut) == pytest.approx(-4.0)
@@ -134,3 +151,21 @@ def test_operations_saved_in_project(window: MainWindow, tmp_path: Path) -> None
     op = window.ops_model.find(op_id)
     assert op is not None and op.geometry == (sq.id,)
     assert window.ops_model.program_paths()[0].op_id == op_id
+
+
+def test_deleted_contour_hides_path_and_auto_update(window: MainWindow, qtbot: QtBot) -> None:
+    """Erik (Video 22.12.): Kontur gelöscht → Bahn weg; geändert → Bahn zieht von selbst nach."""
+    from openmill.ui.operations_model import STATE_MISSING
+
+    sq = add_square(window, 0, 0, 50)
+    op_id = make_op(window, "pocket", sq)
+    assert window.canvas.toolpaths
+    doc = window.project.document
+    doc.remove([sq.id])
+    qtbot.waitUntil(lambda: not window.canvas.toolpaths, timeout=2000)
+    op = window.ops_model.find(op_id)
+    assert op is not None and window.ops_model.state(op) == STATE_MISSING
+    assert window.ops_model.program_paths() == []
+    doc.undo()
+    qtbot.waitUntil(lambda: bool(window.canvas.toolpaths), timeout=2000)
+    assert window.ops_model.state(op) == STATE_OK

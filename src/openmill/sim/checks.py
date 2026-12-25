@@ -145,6 +145,7 @@ def check(
     tool: Tool | None = None
     tool_no = 0
     flute_warned: set[int] = set()
+    feed_warned: set[int] = set()
     pos: tuple[float, float, float] | None = None
     lo = [math.inf] * 3
     hi = [-math.inf] * 3
@@ -179,7 +180,9 @@ def check(
                 )
                 add(CheckWarning("rapid", text, idx, m.x, m.y, m.z))
         else:
-            if machine.max_feed > 0 and m.feed > machine.max_feed + 0.5:
+            if (machine.max_feed > 0 and m.feed > machine.max_feed + 0.5
+                    and round(m.feed) not in feed_warned):
+                feed_warned.add(round(m.feed))  # je Vorschubwert nur einmal melden
                 add(CheckWarning(
                     "feed", f"Vorschub F{round(m.feed)} ist höher als der größte Vorschub "
                     f"der Maschine ({round(machine.max_feed)}).", idx, m.x, m.y, m.z,

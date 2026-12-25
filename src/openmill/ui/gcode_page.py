@@ -81,7 +81,7 @@ class GcodePage(QWidget):
         self.save_button.clicked.connect(self.save_as)
         self.sim_button = QPushButton(texts.GC_SIMULATE)
         self.sim_button.setObjectName("gc_simulate")
-        self.sim_button.clicked.connect(lambda: self.simulate_requested.emit(self.text))
+        self.sim_button.clicked.connect(self._simulate)
         buttons = QHBoxLayout()
         for b in (self.generate_button, self.save_button, self.sim_button):
             buttons.addWidget(b)
@@ -129,13 +129,27 @@ class GcodePage(QWidget):
         if self.text:
             self.info.setText(texts.GC_STALE)
 
+    def reset(self) -> None:
+        """Anderes Projekt: Programmname und G-Code des vorigen vergessen."""
+        self.name_edit.clear()
+        self.text = ""
+        self.editor.clear()
+        self.info.clear()
+        self.hints.clear()
+        self.stale = True
+        self._update_buttons()
+
+    def _simulate(self) -> None:
+        self.refresh_if_stale()
+        if self.text:
+            self.simulate_requested.emit(self.text)
+
     def refresh_if_stale(self) -> None:
         if self.stale:
             self.generate()
 
     def generate(self) -> str:
         """G-Code neu erzeugen und anzeigen. Liefert den Text ('' wenn nichts da)."""
-        self.stale = False
         if not self.name_edit.text().strip():
             self.name_edit.setText(self.project_name())
         machine = self.machine()
@@ -144,6 +158,7 @@ class GcodePage(QWidget):
         if missing:
             hints.append(texts.GC_MACHINE_MISSING.format(fields=", ".join(missing)))
         paths = self.model.program_paths()
+        self.stale = False  # erst jetzt: Das Nachrechnen selbst meldet „geändert“
         for op in self.model.ops:
             if op.enabled:
                 for w in self.model.warnings(op):
@@ -180,6 +195,7 @@ class GcodePage(QWidget):
         return Path(self.last_dir()) / (safe_file_name(self.name_edit.text()) + ext)
 
     def save_as(self) -> None:
+        self.refresh_if_stale()  # nie einen veralteten Stand an die Maschine geben
         if not self.text or self.post is None:
             return
         name, _ = QFileDialog.getSaveFileName(

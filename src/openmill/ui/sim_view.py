@@ -60,6 +60,8 @@ class SimView(QWidget):
         self.mark: Vec2 | None = None
         self._drag: QPointF | None = None
         self._fitted = False
+        self.alpha: dict[str, float] = {"stock": 1.0, "paths": 1.0, "tool": 1.0}
+        """Deckkraft je Teil (Transparenz-Schieber der Simulation)."""
 
     # --- Daten -------------------------------------------------------------
     def set_moves(self, moves: list[Move]) -> None:
@@ -131,6 +133,7 @@ class SimView(QWidget):
             rows, cols = self.hm.shape
             x0, y1 = self.view.to_screen(Vec2(self.hm.x0, self.hm.y0 + rows * self.hm.cell))
             x1, y0 = self.view.to_screen(Vec2(self.hm.x0 + cols * self.hm.cell, self.hm.y0))
+            p.setOpacity(self.alpha.get("stock", 1.0))
             p.drawImage(QRectF(x0, y1, x1 - x0, y0 - y1), self._image)
         done, todo, rapid_path = QPainterPath(), QPainterPath(), QPainterPath()
         for idx, is_rapid, pts in self._polys:
@@ -140,18 +143,21 @@ class SimView(QWidget):
             for q in pts[1:]:
                 sx, sy = self.view.to_screen(q)
                 target.lineTo(sx, sy)
+        p.setOpacity(self.alpha.get("paths", 1.0))
         p.setPen(QPen(COLOR_FEED, 1.0))
         p.drawPath(todo)
         p.setPen(QPen(COLOR_FEED_DONE, 1.0))
         p.drawPath(done)
         p.setPen(QPen(COLOR_RAPID, 1.0, Qt.PenStyle.DashLine))
         p.drawPath(rapid_path)
+        p.setOpacity(self.alpha.get("tool", 1.0))
         if self.tool_pos is not None:
             sx, sy = self.view.to_screen(Vec2(self.tool_pos[0], self.tool_pos[1]))
             r = max(self.tool_radius * self.view.scale, 3.0)
             p.setPen(QPen(COLOR_TOOL, 2.0))
             p.setBrush(QColor(255, 176, 0, 60))
             p.drawEllipse(QPointF(sx, sy), r, r)
+        p.setOpacity(1.0)
         if self.mark is not None:
             sx, sy = self.view.to_screen(self.mark)
             p.setPen(QPen(COLOR_MARK, 2.0))

@@ -1,13 +1,36 @@
 {
   "format_version": 1,
   "id": "haas",
-  "name": "Haas (Modell eintragen)",
-  "travel": { "x": [0, 0], "y": [0, 0], "z": [0, 0] },
+  "name": "HAASE AL1290 Profi",
+  "travel": {
+    "x": [
+      0,
+      1270
+    ],
+    "y": [
+      0,
+      925
+    ],
+    "z": [
+      -124,
+      0
+    ]
+  },
   "max_rpm": 0,
-  "max_feed": 0,
-  "rapid_feed": 0,
-  "tool_changer": { "slots": 0, "command": "T{n} M06" },
-  "work_offsets": ["G54", "G55", "G56", "G57", "G58", "G59"],
+  "max_feed": 6000,
+  "rapid_feed": 6000,
+  "tool_changer": {
+    "slots": 0,
+    "command": "T{n} M06"
+  },
+  "work_offsets": [
+    "G54",
+    "G55",
+    "G56",
+    "G57",
+    "G58",
+    "G59"
+  ],
   "safe_z": 50.0,
   "retract": "G53 G49 Z0.",
   "postprocessor": "haas_alphacam.j2",

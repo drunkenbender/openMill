@@ -12,6 +12,9 @@ from dataclasses import dataclass
 
 from openmill.core.vec import Vec2
 
+DEFAULT_STOCK_COLOR = "#d9a066"
+"""Vorgabefarbe des Werkstücks."""
+
 ORIGINS = ("top_left", "bottom_left", "top_right", "bottom_right", "center")
 """Mögliche Lagen des Nullpunkts (Draufsicht)."""
 
@@ -25,8 +28,10 @@ class Stock:
 
     type: str = "box"
     size: tuple[float, float, float] = (420.0, 300.0, 35.0)
-    origin: str = "top_left"
+    origin: str = "bottom_left"
     material: str = "MDF"
+    color: str = DEFAULT_STOCK_COLOR
+    """Farbe des Werkstücks in Zeichnung und Ansichten (Erik, Video 6, 25.12.)."""
 
     @property
     def top_z(self) -> float:
