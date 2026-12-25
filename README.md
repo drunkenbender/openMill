@@ -126,6 +126,13 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.9 (Erik, Video 25.12.2026): Lineale oben (X) und links (Y) mit Marker für
+die Mausposition. Vereinigen, Differenz, Schnitt und XOR: erst alle Konturen
+anklicken, rechte Maustaste rechnet (auch mehr als zwei). Geometrie → „Tiefe“
+(oder Eigenschaften → Tiefe) legt die Z-Ausdehnung fest; Ansicht → „3D“ zeigt
+die Zeichnung als Drahtmodell mit diesen Tiefen (sonst Tiefe der Bearbeitung).
+Die Datei-Seite zeigt die Vorschau sofort und beim Überfahren zuverlässig.
+
 Ab 0.9.8 (Erik, 24.12.2026): Endpunkt, Mitte und Zentrum fangen schon, wenn der
 Zeiger den Vektor irgendwo berührt; gefangen wird der Punkt, der entlang des
 Vektors am nächsten liegt. Ein Vollkreis hat nur einen Start-/Endpunkt (oben).

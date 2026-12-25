@@ -66,6 +66,7 @@ from openmill.io.project_file import Project, ProjectFileError, load_project, sa
 from openmill.ui import texts
 from openmill.ui.backstage import BackstagePage, add_recent
 from openmill.ui.data_store import DataStore
+from openmill.ui.dialogs.depth_dialog import DepthDialog
 from openmill.ui.dialogs.operation_dialog import OperationDialog
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from openmill.ui.dialogs.template_dialog import TemplateDialog
@@ -453,6 +454,10 @@ class MainWindow(QMainWindow):
         page.add_group(texts.RGROUP_RECTS, [Variants(texts.VAR_RECTS, g[texts.GROUP_RECT])],
                        "grp_rects")
         page.add_group(texts.RGROUP_SPECIAL, g[texts.GROUP_SHAPES], "grp_special")
+        # Erik (25.12.): Tiefe (Z-Ausdehnung) für Geometrien festlegen
+        self.depth_action = nc("depth", texts.ACT_DEPTH, texts.ACT_DEPTH_TIP,
+                               self.edit_depth, "view3d")
+        page.add_group(texts.RGROUP_DEPTH, [self.depth_action], "grp_depth")
 
         # Bearbeiten
         page = r.add_page("edit", texts.RIBBON_EDIT)
@@ -480,7 +485,11 @@ class MainWindow(QMainWindow):
             nc("zoom_in", texts.ACT_ZOOM_IN, texts.ACT_ZOOM_IN, lambda: self.zoom(1.5)),
             nc("zoom_out", texts.ACT_ZOOM_OUT, texts.ACT_ZOOM_OUT, lambda: self.zoom(1 / 1.5)),
         ], "grp_current_view")
-        page.add_group(texts.RGROUP_SCREEN, [self.nc_actions["view3d"]], "grp_screen")
+        # Erik (25.12.): „3D“ zeigt die Konstruktion selbst räumlich, nicht die Simulation
+        self.view3d_action = nc("drawing3d", texts.ACT_3D, texts.ACT_3D_TIP, self.set_3d,
+                                "view3d")
+        self.view3d_action.setCheckable(True)
+        page.add_group(texts.RGROUP_SCREEN, [self.view3d_action], "grp_screen")
         self.gradient_action = nc("gradient", texts.ACT_GRADIENT, texts.ACT_GRADIENT_TIP,
                                   self.set_gradient)
         self.gradient_action.setCheckable(True)
@@ -610,6 +619,8 @@ class MainWindow(QMainWindow):
         """Zeichenbefehl gewählt: Zeichnung zeigen (Reiter bleibt, wenn er schon passt)."""
         if self.tabs.currentIndex() != DRAW_TAB:
             self.tabs.setCurrentIndex(DRAW_TAB)
+        if self.draw_page.is_3d():  # gezeichnet wird in 2D
+            self.set_3d(False)
 
     def _set_toolbar_text(self, on: bool) -> None:
         """Beschriftung unter den großen Symbolen (wie alphaCAM) oder nur Symbole."""
@@ -911,6 +922,45 @@ class MainWindow(QMainWindow):
             canvas.gradient = on
             canvas.update()
         self._settings.setValue(_KEY_GRADIENT, on)
+
+    def set_3d(self, on: bool) -> None:
+        """Ansicht → 3D: Zeichnung als Drahtmodell mit Tiefen (oder zurück zu 2D)."""
+        self.tabs.setCurrentIndex(DRAW_TAB)
+        if self.view3d_action.isChecked() != on:
+            self.view3d_action.setChecked(on)
+        st = self.project.stock
+        self.draw_page.wire_view.set_stock(stock_rect(st), st.size[2])
+        self.draw_page.wire_view.depth_fallback = self._operation_depth
+        self.draw_page.set_3d(on)
+
+    def _operation_depth(self, entity_id: str) -> float | None:
+        """Tiefe aus der tiefsten Bearbeitung, die das Element benutzt."""
+        best: float | None = None
+        for op in self.project.operations:
+            if entity_id in op.geometry and op.depth < 0:
+                best = max(best or 0.0, -op.depth)
+        return best
+
+    def edit_depth(self) -> None:
+        """Tiefe für die gewählten Geometrien eingeben."""
+        ids = sorted(self.canvas.selected)
+        if not ids:
+            self.statusBar().showMessage(texts.ACT_DEPTH_NONE, 8000)
+            self.draw_page.select_mode()
+            return
+        doc = self.project.document
+        values = {doc.depth_of(i) or 0.0 for i in ids}
+        dialog = DepthDialog(values.pop() if len(values) == 1 else 0.0, len(ids), self)
+        if dialog.exec():
+            self.apply_depth(dialog.value())
+
+    def apply_depth(self, depth: float) -> None:
+        """Tiefe für die Auswahl übernehmen (ein Schritt für „Rückgängig“)."""
+        ids = sorted(self.canvas.selected)
+        if ids:
+            self.project.document.set_depth(ids, depth)
+            self.properties_panel.show_selection(self.project.document, set(ids))
+            self.draw_page.wire_view.update()
 
     def show_3d(self) -> None:
         """Schnelle 3D-Ansicht: Taschentiefen am Rohteil (Simulation ohne Werkzeugweg)."""

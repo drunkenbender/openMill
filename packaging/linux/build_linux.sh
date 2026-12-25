@@ -2,14 +2,14 @@
 # Linux-Pakete für OpenMill (M9.2): AppImage und .deb für Linux Mint 22.3.
 #
 # Voraussetzung: PyInstaller-Ordner dist/OpenMill (wie im CI gebaut).
-# Aufruf aus dem Projektordner:  packaging/linux/build_linux.sh 0.9.8
+# Aufruf aus dem Projektordner:  packaging/linux/build_linux.sh 0.9.9
 # Ergebnis: dist/OpenMill-x86_64.AppImage und dist/openmill_<version>_amd64.deb
 #
 # appimagetool wird bei Bedarf von GitHub geladen (einmalig, ~10 MB). Für einen
 # Bau ganz ohne Internet die Datei vorher nach packaging/linux/appimagetool legen.
 set -euo pipefail
 
-VERSION="${1:-0.9.8}"
+VERSION="${1:-0.9.9}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 DIST="$ROOT/dist"

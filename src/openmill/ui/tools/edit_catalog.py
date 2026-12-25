@@ -387,8 +387,15 @@ def _boolean(ctx: ToolContext, title: str, op: object, second_prompt: str) -> To
     einzelnen Linien und Bögen.
     """
     selected = _selected(ctx)
-    if len(selected) >= 2:
+    if selected:
+        # Erik (25.12.): erst alle Konturen wählen, rechte Maustaste rechnet –
+        # auch mit mehr als zwei Konturen.
         found = build_contours(selected)
+        if len(found.contours) < 2:
+            def refuse(_src: list[Entity]) -> Edit:
+                raise ValueError(texts.ERR_BOOLEAN_TWO)
+
+            return InstantTool(ctx, title, refuse)
         if len(found.contours) >= 2:
             contours = sorted(found.contours, key=lambda c: -abs(signed_area(c)))
 
@@ -459,10 +466,11 @@ EDIT_TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec("fillet", _T, texts.TOOL_FILLET, _fillet),
     ToolSpec("chamfer", _T, texts.TOOL_CHAMFER, _chamfer),
     ToolSpec("offset", _K, texts.TOOL_OFFSET, _offset),
-    ToolSpec("union", _K, texts.TOOL_UNION, _union),
-    ToolSpec("difference", _K, texts.TOOL_DIFFERENCE, _difference),
-    ToolSpec("intersection", _K, texts.TOOL_INTERSECTION, _intersection),
-    ToolSpec("xor", _K, texts.TOOL_XOR, _xor),
+    ToolSpec("union", _K, texts.TOOL_UNION, _union, needs_selection=True),
+    ToolSpec("difference", _K, texts.TOOL_DIFFERENCE, _difference, needs_selection=True),
+    ToolSpec("intersection", _K, texts.TOOL_INTERSECTION, _intersection,
+             needs_selection=True),
+    ToolSpec("xor", _K, texts.TOOL_XOR, _xor, needs_selection=True),
 )
 """Alle Bearbeitungsbefehle in Menü-Reihenfolge."""
 

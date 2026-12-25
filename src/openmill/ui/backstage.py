@@ -15,7 +15,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFrame,
@@ -107,6 +107,7 @@ class BackstagePage(QWidget):
         self._settings = settings
         self._info = info
         self._cache: dict[tuple[str, float], tuple[QPixmap, str]] = {}
+        self._hovered: QListWidgetItem | None = None
 
         left = QFrame()
         left.setObjectName("backstage_menu")
@@ -225,6 +226,7 @@ class BackstagePage(QWidget):
     # --- Inhalt ------------------------------------------------------------
     def refresh(self) -> None:
         """Liste neu aus den Einstellungen füllen."""
+        self._hovered = None
         self.recent_list.clear()
         pins = set(pinned(self._settings))
         files = recent_files(self._settings)
@@ -246,6 +248,11 @@ class BackstagePage(QWidget):
             pin.setToolTip(texts.BS_PIN_TIP)
             pin.toggled.connect(lambda on, f=path: self.toggle_pin(f, on))
             holder = QWidget()
+            # Die Zeile ist ganz von diesem Halter bedeckt: Ohne eigenen Filter
+            # bekäme die Liste das Überfahren nur sporadisch mit (Erik 25.12.).
+            holder.setMouseTracking(True)
+            holder.setProperty("bs_path_row", self.recent_list.count() - 1)
+            holder.installEventFilter(self)
             hrow = QHBoxLayout(holder)
             hrow.setContentsMargins(0, 0, 4, 0)
             hrow.addStretch(1)
@@ -253,6 +260,9 @@ class BackstagePage(QWidget):
             self.recent_list.setItemWidget(item, holder)
         self.empty_label.setVisible(not files)
         self.help_label.setText(self._help_text())
+        if files:  # gleich eine Vorschau zeigen, nicht erst beim Überfahren
+            self.recent_list.setCurrentRow(0)
+            self._hover(self.recent_list.item(0))
 
     def _help_text(self) -> str:
         from openmill import __version__
@@ -278,6 +288,14 @@ class BackstagePage(QWidget):
         super().showEvent(event)  # type: ignore[arg-type]
         self.show_panel("recent")
 
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # Qt-Methodenname
+        row = watched.property("bs_path_row") if isinstance(watched, QWidget) else None
+        if row is not None and event.type() in (QEvent.Type.Enter, QEvent.Type.MouseMove):
+            item = self.recent_list.item(int(row))
+            if item is not None and item is not self._hovered:
+                self._hover(item)
+        return super().eventFilter(watched, event)
+
     def _clicked(self, item: QListWidgetItem) -> None:
         path = item.data(Qt.ItemDataRole.UserRole)
         if path:
@@ -286,6 +304,7 @@ class BackstagePage(QWidget):
     def _hover(self, item: QListWidgetItem | None) -> None:
         if item is None:
             return
+        self._hovered = item
         path = str(item.data(Qt.ItemDataRole.UserRole))
         pm, info = self.describe(path)
         if pm.isNull():

@@ -120,6 +120,7 @@ class PropertiesPanel(QWidget):
         self.layer_combo.setObjectName("prop_layer")
         self.layer_combo.activated.connect(self._layer_chosen)
         self.spins: dict[str, QDoubleSpinBox] = {}
+        self.depth_spin = QDoubleSpinBox()
         self.info = QLabel()
         self.info.setObjectName("properties_info")
         self.info.setStyleSheet("color: #6b7280")
@@ -141,6 +142,10 @@ class PropertiesPanel(QWidget):
             for item in (row.labelItem, row.fieldItem):
                 w = item.widget() if item is not None else None
                 if w is None:
+                    continue
+                if w is self.depth_spin:
+                    w.setParent(None)
+                    w.deleteLater()
                     continue
                 if w is self.layer_combo:
                     w.setParent(None)
@@ -169,6 +174,18 @@ class PropertiesPanel(QWidget):
         else:
             self.layer_combo.setCurrentIndex(-1)
         self.form.addRow(texts.PROP_LAYER, self.layer_combo)
+        # Tiefe (Z-Ausdehnung) für die 3D-Ansicht, auch für mehrere Elemente (Erik 25.12.)
+        depths = {doc.depth_of(i) or 0.0 for i in self.ids}
+        self.depth_spin = QDoubleSpinBox()
+        self.depth_spin.setObjectName("prop_depth")
+        self.depth_spin.setDecimals(2)
+        self.depth_spin.setRange(0.0, 1000.0)
+        self.depth_spin.setSuffix(" mm")
+        self.depth_spin.setKeyboardTracking(False)
+        self.depth_spin.setToolTip(texts.PROP_DEPTH_TIP)
+        self.depth_spin.setValue(depths.pop() if len(depths) == 1 else 0.0)
+        self.depth_spin.editingFinished.connect(self._depth_entered)
+        self.form.addRow(texts.PROP_DEPTH, self.depth_spin)
         if len(chosen) > 1:
             self.label.setText(texts.PROP_MANY.format(count=len(chosen)))
             return
@@ -194,6 +211,15 @@ class PropertiesPanel(QWidget):
                               f"{texts.PROP_LENGTH}: {_n(length(e))} mm")
         elif not isinstance(e, Line):
             self.info.setText(f"{texts.PROP_LENGTH}: {_n(length(e))} mm")
+
+    def _depth_entered(self) -> None:
+        if self.doc is None or not self.ids:
+            return
+        value = self.depth_spin.value()
+        current = {self.doc.depth_of(i) or 0.0 for i in self.ids}
+        if current == {value}:
+            return
+        self.doc.set_depth(list(self.ids), value)
 
     def set_value(self, title: str, value: float) -> None:
         """Wert eintragen und übernehmen (wie Tippen + Enter)."""

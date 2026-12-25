@@ -105,6 +105,8 @@ class Canvas(QWidget):
     tool_finished = Signal()
     """Der Befehl wurde mit Esc bzw. rechter Taste ganz beendet."""
     tool_done = Signal()
+    painted = Signal()
+    """Neu gezeichnet (Lineale ziehen nach: Zoom, Verschieben, Mausposition)."""
     """Der Befehl wurde einmal ausgeführt (z. B. Verschieben) – er bleibt aktiv."""
     rel_zero_picked = Signal(object)
     """Neuer relativer Nullpunkt wurde angeklickt (Vec2)."""
@@ -473,6 +475,7 @@ class Canvas(QWidget):
         self._paint_preview(p)
         self._paint_band(p)
         self._paint_snap(p)
+        self.painted.emit()
         p.end()
 
     def _paint_bg(self, p: QPainter) -> None:

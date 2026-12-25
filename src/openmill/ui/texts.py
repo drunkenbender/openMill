@@ -912,3 +912,18 @@ VEC_DROP_BORDER = "Flächen am Bildrand weglassen"
 VEC_DROP_BORDER_TIP = "Tischkante, Schatten und alles, was den Bildrand berührt, fällt weg"
 VEC_PREVIEW = "Vorschau"
 VEC_PREVIEW_NAMES = {"tint": "Material rot einfärben", "photo": "Foto", "mask": "Schwarz-Weiß"}
+
+ERR_BOOLEAN_TWO = "Bitte mindestens zwei geschlossene Konturen wählen (dann rechte Maustaste)."
+PROP_DEPTH = "Tiefe"
+PROP_DEPTH_TIP = ("Z-Ausdehnung der Geometrie nach unten (mm), z. B. Taschentiefe.\n"
+                  "Wird in der 3D-Ansicht (Reiter Ansicht → 3D) gezeigt. 0 = keine.")
+ACT_3D = "3D"
+ACT_3D_TIP = ("Zeichnung räumlich als Drahtmodell zeigen, mit den festgelegten Tiefen.\n"
+              "Ziehen dreht, Mausrad zoomt, Doppelklick stellt zurück. Nochmal klicken: 2D.")
+ACT_DEPTH = "Tiefe"
+ACT_DEPTH_TIP = ("Tiefe (Z-Ausdehnung) für die gewählten Geometrien festlegen,\n"
+                 "z. B. Taschentiefe. Zu sehen unter Ansicht → 3D.")
+ACT_DEPTH_NONE = "Erst Geometrien anklicken, dann „Tiefe“ wählen."
+RGROUP_DEPTH = "Z-Ausdehnung"
+DEPTH_TITLE = "Tiefe festlegen"
+DEPTH_LABEL = "Tiefe für {count} Geometrie(n) nach unten:"

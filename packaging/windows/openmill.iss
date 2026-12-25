@@ -1,7 +1,7 @@
 ; Inno-Setup-Skript für den Windows-Installer von OpenMill (M9.1).
 ;
 ; Bauen (nach PyInstaller, siehe .github/workflows/tests.yml):
-;   iscc /DAppVersion=0.9.8 /DSourceDir=..\..\dist\OpenMill packaging\windows\openmill.iss
+;   iscc /DAppVersion=0.9.9 /DSourceDir=..\..\dist\OpenMill packaging\windows\openmill.iss
 ;
 ; Der Installer braucht keine Administratorrechte: Standard ist „nur für mich“
 ; (Ordner %LOCALAPPDATA%\Programs\OpenMill). Mit Adminrechten kann man im
@@ -9,7 +9,7 @@
 ; Leise Installation: OpenMill-Setup.exe /VERYSILENT /CURRENTUSER
 
 #ifndef AppVersion
-  #define AppVersion "0.9.8"
+  #define AppVersion "0.9.9"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\dist\OpenMill"

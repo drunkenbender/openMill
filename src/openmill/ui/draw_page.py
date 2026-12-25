@@ -15,10 +15,12 @@ from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDoubleSpinBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -28,10 +30,12 @@ from openmill.core.vec import Vec2
 from openmill.ui import texts
 from openmill.ui.canvas import Canvas
 from openmill.ui.icons import icon, short_label
+from openmill.ui.ruler import Ruler, RulerCorner
 from openmill.ui.snap_bar import SnapBar
 from openmill.ui.tools.base import GatherTool, ToolContext, ToolSpec
 from openmill.ui.tools.catalog import GROUPS, TOOLS, tool_by_key
 from openmill.ui.tools.edit_catalog import InstantTool
+from openmill.ui.wire_view import WireView3D
 
 
 class DrawPage(QWidget):
@@ -56,10 +60,29 @@ class DrawPage(QWidget):
         self.action_groups = self._build_actions()
         input_bar = self._build_input_bar()
 
+        # Lineale oben (X) und links (Y) mit Marker für die Mausposition (Erik 25.12.)
+        self.ruler_x = Ruler(self.canvas, horizontal=True)
+        self.ruler_y = Ruler(self.canvas, horizontal=False)
+        self.canvas.painted.connect(self.ruler_x.update)
+        self.canvas.painted.connect(self.ruler_y.update)
+        drawing = QWidget()
+        grid = QGridLayout(drawing)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(0)
+        grid.addWidget(RulerCorner(), 0, 0)
+        grid.addWidget(self.ruler_x, 0, 1)
+        grid.addWidget(self.ruler_y, 1, 0)
+        grid.addWidget(self.canvas, 1, 1)
+        # Ansicht → 3D: dieselbe Zeichnung als Drahtmodell
+        self.wire_view = WireView3D(lambda: self.canvas.doc)
+        self.view_stack = QStackedWidget()
+        self.view_stack.addWidget(drawing)
+        self.view_stack.addWidget(self.wire_view)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        layout.addWidget(self.canvas, 1)
+        layout.addWidget(self.view_stack, 1)
         layout.addWidget(input_bar)
 
         self.canvas.tool_state_changed.connect(self._update_prompt)
@@ -227,6 +250,14 @@ class DrawPage(QWidget):
         self.canvas.set_tool(tool)
         self._update_prompt()
         self.input.setFocus()
+
+    def set_3d(self, on: bool) -> None:
+        """Zeichenbereich als 3D-Drahtmodell zeigen (True) oder wieder 2D."""
+        self.wire_view.update()
+        self.view_stack.setCurrentIndex(1 if on else 0)
+
+    def is_3d(self) -> bool:
+        return self.view_stack.currentIndex() == 1
 
     def select_mode(self) -> None:
         """Zurück zum Auswählen."""

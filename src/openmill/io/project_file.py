@@ -184,6 +184,10 @@ def project_to_dict(project: Project) -> dict[str, Any]:
             "visible": bg.visible,
         }
     data["entities"] = [entity_to_dict(e) for e in project.document.entities]
+    ids = {e.id for e in project.document.entities}
+    depths = {k: _num(v) for k, v in project.document.state.depths if k in ids}
+    if depths:
+        data["depths"] = depths
     data["operations"] = [op_to_dict(op) for op in project.operations]
     return data
 
@@ -218,6 +222,8 @@ def project_from_dict(data: dict[str, Any]) -> Project:
             for layer in data.get("layers", [])
         )
         entities = tuple(entity_from_dict(e) for e in data.get("entities", []))
+        depths = tuple(sorted((str(k), float(v)) for k, v in data.get("depths", {}).items()
+                              if float(v) > 0))
         bg_data = data.get("background_image")
         bg = None
         if bg_data is not None:
@@ -229,7 +235,7 @@ def project_from_dict(data: dict[str, Any]) -> Project:
                 rotation=float(bg_data.get("rotation", 0.0)),
                 visible=bool(bg_data.get("visible", True)),
             )
-    except (KeyError, TypeError, IndexError) as exc:
+    except (KeyError, TypeError, IndexError, ValueError, AttributeError) as exc:
         raise ProjectFileError(f"Projektdatei fehlerhaft: {exc}") from None
 
     doc = Document(layers) if layers else Document()
@@ -240,7 +246,8 @@ def project_from_dict(data: dict[str, Any]) -> Project:
     ids = [e.id for e in entities]
     if len(set(ids)) != len(ids):
         raise ProjectFileError("Element-IDs sind nicht eindeutig.")
-    doc.reset(DocState(doc.layers, entities))
+    known = set(ids)
+    doc.reset(DocState(doc.layers, entities, tuple(d for d in depths if d[0] in known)))
     try:
         operations = [op_from_dict(d) for d in data.get("operations", [])]
     except DataFileError as exc:
