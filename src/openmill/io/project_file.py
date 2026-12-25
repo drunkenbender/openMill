@@ -23,7 +23,7 @@ from typing import Any
 
 from openmill.cam.datafiles import DataFileError
 from openmill.cam.operations import Operation, op_from_dict, op_to_dict
-from openmill.cam.stock import Stock
+from openmill.cam.stock import DEFAULT_STOCK_COLOR, Stock
 from openmill.core.document import DocState, Document, Layer
 from openmill.core.entities import Arc, Circle, Entity, Line, Polyline
 from openmill.core.vec import Vec2
@@ -162,6 +162,7 @@ def project_to_dict(project: Project) -> dict[str, Any]:
             "size": [_num(x) for x in s.size],
             "origin": s.origin,
             "material": s.material,
+            "color": s.color,
         },
         "layers": [
             {
@@ -213,6 +214,7 @@ def project_from_dict(data: dict[str, Any]) -> Project:
             size=(float(size[0]), float(size[1]), float(size[2])),
             origin=str(st.get("origin", "bottom_left")),
             material=str(st.get("material", "MDF")),
+            color=str(st.get("color", DEFAULT_STOCK_COLOR)),
         )
         layers = tuple(
             Layer(

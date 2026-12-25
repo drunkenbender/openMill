@@ -175,9 +175,9 @@ class WireView3D(QWidget):
             lo, hi, t = self.stock
             for z in (0.0, -t):
                 out.append(([(lo.x, lo.y, z), (hi.x, lo.y, z), (hi.x, hi.y, z), (lo.x, hi.y, z),
-                             (lo.x, lo.y, z)], COLOR_STOCK))
+                             (lo.x, lo.y, z)], self.canvas.stock_color))
             for x, y in ((lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)):
-                out.append(([(x, y, 0.0), (x, y, -t)], COLOR_STOCK))
+                out.append(([(x, y, 0.0), (x, y, -t)], self.canvas.stock_color))
         return out
 
     # --- Projektion ----------------------------------------------------------

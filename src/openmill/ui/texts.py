@@ -972,6 +972,8 @@ P_SCALE_FACTOR_X = "Faktor für X eingeben (z. B. 2 oder 0,5)"
 P_SCALE_FACTOR_Y = "Faktor für Y eingeben (z. B. 2 oder 0,5)"
 TSD_TITLE = "Frässeite festlegen"
 OP_UPDATE_TIP = "Fräsbahn der gewählten Bearbeitung neu berechnen"
+STOCK_COLOR = "Farbe"
+STOCK_COLOR_TIP = "Farbe des Werkstücks in Zeichnung und 3D-Ansicht"
 OPD_SIDE_FROM_GEOMETRY = ("Seite und Fräsrichtung kommen von der Geometrie "
                           "(NC-Pfade → Frässeite).")
 TSD_INFO = ("Einstellen, dann Geometrien in der Zeichnung anklicken: jede bekommt die "

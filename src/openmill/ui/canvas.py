@@ -155,6 +155,8 @@ class Canvas(QWidget):
         self.overlay: list[Entity] = []
         """Zusätzliche Vorschau-Elemente (z. B. Ergebnis der Vektorisierung)."""
         self.stock_rect: tuple[Vec2, Vec2] | None = None
+        self.stock_color = QColor(COLOR_STOCK)
+        """Farbe des Rohteil-Rahmens (Werkstückfarbe aus dem Projekt)."""
         self.toolpaths: list[Toolpath] = []
         """Fräsbahnen zum Anzeigen (M7): Vorschub durchgezogen, Eilgang gestrichelt."""
         self.hover_id: str | None = None
@@ -674,10 +676,10 @@ class Canvas(QWidget):
         x0, y0 = self.view.to_screen(Vec2(lo.x, hi.y))
         x1, y1 = self.view.to_screen(Vec2(hi.x, lo.y))
         rect = QRectF(QPointF(x0, y0), QPointF(x1, y1))
-        fill = QColor(COLOR_STOCK)
+        fill = QColor(self.stock_color)
         fill.setAlpha(22)
         p.fillRect(rect, fill)
-        pen = QPen(COLOR_STOCK, 1.5, Qt.PenStyle.DashLine)
+        pen = QPen(self.stock_color, 1.5, Qt.PenStyle.DashLine)
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRect(rect)

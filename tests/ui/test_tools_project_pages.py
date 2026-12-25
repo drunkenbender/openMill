@@ -28,7 +28,8 @@ def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
 
 
 def test_pages_are_in_their_tabs(window: MainWindow) -> None:
-    assert window.tabs.widget(PROJECT_TAB) is window.project_page
+    assert window.project_page.window() is window.project_window
+    assert window.tabs.widget(PROJECT_TAB) is not window.project_page
     assert page_widget(window.tabs, TOOLS_TAB) is window.tools_page
 
 

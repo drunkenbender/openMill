@@ -26,6 +26,7 @@ from PySide6.QtCore import QByteArray, QEvent, QPoint, QSettings, QSize, Qt, QTi
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
+    QColor,
     QGuiApplication,
     QKeySequence,
     QPageLayout,
@@ -35,6 +36,8 @@ from PySide6.QtPrintSupport import QPrintDialog, QPrinter, QPrintPreviewDialog
 from PySide6.QtWidgets import (
     QApplication,
     QColorDialog,
+    QDialog,
+    QDialogButtonBox,
     QDockWidget,
     QFileDialog,
     QHBoxLayout,
@@ -56,7 +59,7 @@ from PySide6.QtWidgets import (
 from openmill import __version__
 from openmill.cam.datafiles import DataFileError, default_data_dir
 from openmill.cam.operations import Operation
-from openmill.cam.stock import stock_rect
+from openmill.cam.stock import DEFAULT_STOCK_COLOR, stock_rect
 from openmill.cam.templates import Template, template_from_ops
 from openmill.core.document import Document, Layer
 from openmill.core.entities import is_closed, with_layer
@@ -102,6 +105,7 @@ _KEY_TOOLBAR_TEXT = "main_window/toolbar_text"
 TOOLBAR_ICON = 28
 """Symbolgröße der Werkzeugleisten in Pixel."""
 PROJECT_TAB = 0
+"""Platzhalter: „Maschine & Rohteil“ ist seit 0.9.14 ein eigenes Fenster."""
 """Index des Reiters „1 Projekt & Rohteil“."""
 VECTORIZE_TAB = 1
 """Index des Reiters „2 Bild vektorisieren“."""
@@ -210,8 +214,21 @@ class MainWindow(QMainWindow):
         self.tabs.setObjectName("tabs")
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
+        # Erik (Video 6, 25.12.): Maschine & Rohteil als eigenes Fenster obendrüber,
+        # mit Kreuz bzw. „Schließen“. Der Platz in der Seitenleiste bleibt leer.
+        self.project_window = QDialog(self)
+        self.project_window.setObjectName("project_window")
+        self.project_window.setWindowTitle(texts.PAGE_PROJECT)
+        self.project_window.setModal(False)
+        pw_layout = QVBoxLayout(self.project_window)
+        pw_layout.addWidget(self.project_page, 1)
+        pw_close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        pw_close.button(QDialogButtonBox.StandardButton.Close).setText(texts.TSD_CLOSE)
+        pw_close.rejected.connect(self.project_window.close)
+        pw_layout.addWidget(pw_close)
+        self.project_window.resize(900, 560)
         for page, title in (
-            (self.project_page, texts.PAGE_PROJECT), (self.vectorize_page, texts.PAGE_IMAGE),
+            (QWidget(), texts.PAGE_PROJECT), (self.vectorize_page, texts.PAGE_IMAGE),
             (self.draw_page, texts.PAGE_DRAW),
             (DonePage(_scrollable(self.tools_page), texts.PAGE_TOOLS, self._tools_done),
              texts.PAGE_TOOLS),
@@ -892,9 +909,13 @@ class MainWindow(QMainWindow):
         self.vectorize_page.choose_image()
 
     def show_machine(self) -> None:
-        """Maschine & Rohteil (nochmal klicken: zurück zur Zeichnung)."""
-        self.tabs.setCurrentIndex(DRAW_TAB if self.tabs.currentIndex() == PROJECT_TAB
-                                  else PROJECT_TAB)
+        """Fenster „Maschine & Rohteil“ öffnen (nochmal klicken: schließen)."""
+        if self.project_window.isVisible():
+            self.project_window.close()
+            return
+        self.project_window.show()
+        self.project_window.raise_()
+        self.project_window.activateWindow()
 
     def show_backstage(self) -> None:
         self.backstage.refresh()
@@ -1253,6 +1274,10 @@ class MainWindow(QMainWindow):
     def _show_stock(self) -> None:
         self._show_setup()
         rect = stock_rect(self.project.stock)
+        self.canvas.stock_color = QColor(self.project.stock.color)
+        if not self.canvas.stock_color.isValid():
+            self.canvas.stock_color = QColor(DEFAULT_STOCK_COLOR)
+        self.draw_page.wire_view.update()
         self.canvas.set_stock_rect(rect)
         self.vectorize_page.canvas.set_stock_rect(rect)
 

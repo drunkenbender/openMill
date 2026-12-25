@@ -74,9 +74,10 @@ def test_ribbon_tabs_like_eriks_list(window: MainWindow) -> None:
 
 def test_ribbon_switches_page(window: MainWindow) -> None:
     r = window.ribbon
+    window.nc_actions["machine"].trigger()  # eigenes Fenster (Erik, Video 6)
+    assert window.project_window.isVisible()
     window.nc_actions["machine"].trigger()
-    assert window.tabs.currentIndex() == PROJECT_TAB
-    assert r.currentIndex() == r.index_of("project")
+    assert not window.project_window.isVisible()
     r.setCurrentIndex(r.index_of("nc"))
     window.nc_actions["tools"].trigger()
     assert window.tabs.currentIndex() == TOOLS_TAB

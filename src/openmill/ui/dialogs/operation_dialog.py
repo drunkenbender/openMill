@@ -353,7 +353,9 @@ class OperationDialog(QDialog):
             note.setStyleSheet("color: #6b7280")
             form.addRow("", note)
         else:
-            form.addRow(texts.OP_DIRECTION, self.direction)
+            # Erik (Video 6, 25.12.): auch bei der Tasche keine Fräsrichtung zeigen
+            self.direction.hide()
+            self.side.hide()
         self.general_plan = PlanDiagram()
         self.general_plan.set_kind(self.op.type)
         self._watch.focused.connect(self.general_plan.set_highlight)

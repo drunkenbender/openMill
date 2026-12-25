@@ -61,7 +61,7 @@ def test_profile_dialog_has_no_side_or_direction(window: MainWindow) -> None:
     dialog.close()
     pocket = OperationDialog(Operation(id="p", name="T", type="pocket", tool="T01"),
                              window.ops_model)
-    assert not pocket.direction.isHidden()
+    assert pocket.direction.isHidden()  # Erik, Video 6
 
 
 def test_lead_in_happens_above_material() -> None:
@@ -91,15 +91,38 @@ def test_ctrl_right_click_opens_pie_menu(window: MainWindow, qtbot: QtBot) -> No
                      Qt.KeyboardModifier.ControlModifier, QPoint(100, 100))
     assert seen
     menu = window.pie_menu
-    titles = menu.wheel.titles
+    titles = menu.titles
     assert "Geometrie" in titles and "NC-Pfade" in titles
     geo = titles.index("Geometrie")
-    menu.wheel.hovered.emit(geo)
-    shown = [b.defaultAction() for b in menu.buttons]
-    assert window.draw_page.tool_actions["line_2p"] in shown
-    # Sektor an der richtigen Stelle erkannt
-    c = menu.wheel.sector_center(geo)
-    assert menu.wheel.sector_at(QPointF(c)) == geo
-    menu.wheel.hovered.emit(titles.index("Datei"))
-    assert window.save_action in [b.defaultAction() for b in menu.buttons]
+    c = menu.sector_center(geo)
+    assert menu.sector_at(QPointF(c)) == geo
+    menu.hovered.emit(geo)
+    line = window.draw_page.tool_actions["line_2p"]
+    assert line in menu.actions_shown()
+    # Befehle liegen außen rundherum; dort wechselt der Reiter nicht (Erik, Video 6)
+    k = menu.actions_shown().index(line)
+    centre = menu.item_center(k)
+    assert menu.sector_at(centre) == -1 and menu.item_at(centre) == k
+    seen_actions: list[bool] = []
+    line.triggered.connect(lambda *_: seen_actions.append(True))
+    menu.trigger(k)
+    assert seen_actions and not menu.isVisible()
+    window.draw_page.escape()
+    menu = window.open_pie_menu(QPoint(300, 300))
+    menu.hovered.emit(menu.titles.index("Datei"))
+    assert window.save_action in menu.actions_shown()
     menu.close()
+
+
+def test_project_window_and_stock_color(window: MainWindow, tmp_path: Path) -> None:
+    from openmill.io.project_file import load_project, save_project
+
+    window.show_machine()
+    assert window.project_window.isVisible() and not window.project_window.isModal()
+    window.project_page.set_color("#3080c0")
+    assert window.project.stock.color == "#3080c0"
+    assert window.canvas.stock_color.name() == "#3080c0"
+    path = tmp_path / "farbe.omp"
+    save_project(path, window.project)
+    assert load_project(path).stock.color == "#3080c0"
+    window.project_window.close()
