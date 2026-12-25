@@ -23,7 +23,7 @@ from openmill.core.edit import Affine2
 from openmill.core.entities import Arc, Circle, Entity, Line, Polyline, is_closed
 from openmill.core.offset import offset
 from openmill.core.polygon import closed_polyline, contains, signed_area
-from openmill.core.units import new_id
+from openmill.core.units import EPS, new_id
 from openmill.core.vec import Vec2
 from openmill.ui import texts
 from openmill.ui.tools.base import (
@@ -109,16 +109,72 @@ def _copy(ctx: ToolContext) -> Tool:
     )
 
 
+ANGLE_SNAP_STEP = 45.0
+ANGLE_SNAP_DEG = 4.0
+"""Drehen: im Abstand von höchstens so vielen Grad rastet der Winkel sanft auf 45°-Schritte."""
+
+
+def soft_snap_angle(deg: float) -> float:
+    """Winkel 0 … 360°, nahe an Vielfachen von 45° wird eingerastet (Erik 25.12.)."""
+    deg %= 360.0
+    nearest = round(deg / ANGLE_SNAP_STEP) * ANGLE_SNAP_STEP
+    if abs(deg - nearest) <= ANGLE_SNAP_DEG:
+        deg = nearest % 360.0
+    return deg
+
+
+class RotateTool(StepTool):
+    """Drehen mit Hilfslinien: waagerechte Bezugslinie, Linie zum Zeiger, Winkelbogen
+    und Winkelanzeige; der Winkel rastet sanft alle 45° ein (Erik, Video 25.12.)."""
+
+    def _angle(self, cursor: Vec2) -> float | None:
+        if len(self.values) != 1:
+            return None
+        c = _pt(self.values, 0)
+        if c.distance_to(cursor) < EPS:
+            return None
+        return soft_snap_angle((cursor - c).angle_deg())
+
+    def preview(self, cursor: Vec2) -> list[Entity]:
+        shapes = super().preview(cursor)
+        ang = self._angle(cursor)
+        if ang is None:
+            return shapes
+        c = _pt(self.values, 0)
+        r = c.distance_to(cursor)
+        layer = self.ctx.layer
+        guides: list[Entity] = [
+            Line("hilfe_0", layer, c, Vec2(c.x + r, c.y)),
+            Line("hilfe_w", layer, c, Vec2.from_polar(r, ang, c)),
+        ]
+        if 0.5 < ang < 359.5:
+            guides.append(Arc("hilfe_b", layer, c, r * 0.35, 0.0, ang))
+        return shapes + guides
+
+    def preview_label(self, cursor: Vec2) -> tuple[Vec2, str] | None:
+        ang = self._angle(cursor)
+        if ang is None:
+            return None
+        text = f"{ang:.1f}°".replace(".", ",").replace(",0°", "°")
+        return cursor, text
+
+
 def _rotate(ctx: ToolContext) -> Tool:
-    return _transform_tool(
+    def build(v: Values, _layer: str) -> Edit:
+        m = Affine2.rotate(_num(v, 1), _pt(v, 0))
+        src = _selected(ctx)
+        return Edit([e.id for e in src], [edit.transform(e, m) for e in src])
+
+    return RotateTool(
         ctx,
         texts.TOOL_ROTATE,
         [
             Step("point", texts.P_ROTATE_CENTER),
             Step("number", texts.P_ROTATE_ANGLE,
-                 from_point=lambda v, p: (p - _pt(v, 0)).angle_deg()),
+                 from_point=lambda v, p: soft_snap_angle((p - _pt(v, 0)).angle_deg())),
         ],
-        lambda v: Affine2.rotate(_num(v, 1), _pt(v, 0)),
+        build,
+        finish_after=True,
     )
 
 
@@ -133,11 +189,22 @@ def _mirror(ctx: ToolContext, copy: bool) -> Tool:
 
 
 def _scale(ctx: ToolContext) -> Tool:
+    # Erik (Video 3, 25.12.): keine Gummilinie zum Zeiger; Schloss offen → X und Y getrennt
+    if ctx.scale_locked:
+        return _transform_tool(
+            ctx,
+            texts.TOOL_SCALE,
+            [Step("point", texts.P_SCALE_BASE),
+             Step("number", texts.P_SCALE_FACTOR, rubber=False)],
+            lambda v: Affine2.scale(_num(v, 1), _pt(v, 0)),
+        )
     return _transform_tool(
         ctx,
         texts.TOOL_SCALE,
-        [Step("point", texts.P_BASE_POINT), Step("number", texts.P_SCALE_FACTOR)],
-        lambda v: Affine2.scale(_num(v, 1), _pt(v, 0)),
+        [Step("point", texts.P_SCALE_BASE),
+         Step("number", texts.P_SCALE_FACTOR_X, rubber=False),
+         Step("number", texts.P_SCALE_FACTOR_Y, rubber=False)],
+        lambda v: Affine2.scale_xy(_num(v, 1), _num(v, 2), _pt(v, 0)),
     )
 
 

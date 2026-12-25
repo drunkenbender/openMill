@@ -126,6 +126,15 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.11 (Erik, drittes Video 25.12.2026): Eingabeleiste mit fester Breite,
+links nur der Befehl, im Eingabefeld steht, was verlangt wird. Fenster lässt
+sich bis ca. 1130 Pixel verkleinern. Drehen zeigt Bezugslinie, Winkelbogen und
+Winkel und rastet sanft alle 45° ein. Kopieren/Reihe und Spiegeln/Spiegelkopie
+als Aufklappknöpfe, Auswählen im Reiter Bearbeiten. Skalieren ohne Gummilinie,
+mit „Achsen verriegeln“ (aus: Faktor X und Y getrennt). NC-Pfade → „Frässeite“
+legt Seite und Richtung je Geometrie fest (Pfeil in der Zeichnung); neue
+Konturbearbeitungen und Vorlagen übernehmen sie.
+
 Ab 0.9.10 (Erik, zweites Video 25.12.2026): Ein geschlossener Linienzug aus
 Linien wird automatisch ein Element. Neue Rohteile haben den Nullpunkt links
 unten (wie an der Maschine). In der 3D-Ansicht lässt sich weiterarbeiten

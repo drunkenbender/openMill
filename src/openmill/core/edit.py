@@ -92,6 +92,13 @@ class Affine2:
         return Affine2(factor, 0.0, 0.0, factor, center.x * (1 - factor), center.y * (1 - factor))
 
     @staticmethod
+    def scale_xy(fx: float, fy: float, center: Vec2 = Vec2(0.0, 0.0)) -> Affine2:  # noqa: B008
+        """X und Y getrennt skalieren um ``center``."""
+        if abs(fx) < EPS or abs(fy) < EPS:
+            raise ValueError("Der Faktor darf nicht 0 sein.")
+        return Affine2(fx, 0.0, 0.0, fy, center.x * (1 - fx), center.y * (1 - fy))
+
+    @staticmethod
     def mirror(p1: Vec2, p2: Vec2) -> Affine2:
         """Spiegeln an der Geraden durch ``p1`` und ``p2``."""
         if p1.distance_to(p2) < EPS:

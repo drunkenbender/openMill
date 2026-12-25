@@ -37,6 +37,9 @@ from openmill.ui.tools.catalog import GROUPS, TOOLS, tool_by_key
 from openmill.ui.tools.edit_catalog import InstantTool
 from openmill.ui.wire_view import WireView3D
 
+PROMPT_WIDTH = 150
+"""Feste Breite der Befehlsanzeige links unten (Pixel)."""
+
 
 class DrawPage(QWidget):
     """Zeichnen-Arbeitsplatz."""
@@ -136,6 +139,11 @@ class DrawPage(QWidget):
         self.keep_originals.setObjectName("keep_originals")
         self.keep_originals.setCheckable(True)
         self.keep_originals.setToolTip(texts.KEEP_ORIGINALS_TIP)
+        self.scale_locked = QAction(icon("rel_lock"), texts.SCALE_LOCK, self)
+        self.scale_locked.setObjectName("scale_locked")
+        self.scale_locked.setCheckable(True)
+        self.scale_locked.setChecked(True)
+        self.scale_locked.setToolTip(texts.SCALE_LOCK_TIP)
         self.corner_radius = QDoubleSpinBox()
         self.corner_radius.setObjectName("corner_radius")
         self.corner_radius.setPrefix("R ")
@@ -154,21 +162,23 @@ class DrawPage(QWidget):
         bar.setObjectName("input_bar")
         row = QHBoxLayout(bar)
         row.setContentsMargins(6, 4, 6, 4)
+        # Erik (Video 3, 25.12.): links nur der Befehl in fester Breite, damit
+        # die Leiste nicht springt; was verlangt wird, steht im Eingabefeld.
         self.prompt_label = QLabel()
         self.prompt_label.setObjectName("prompt_label")
-        self.prompt_label.setMinimumWidth(200)
+        self.prompt_label.setFixedWidth(PROMPT_WIDTH)
         self.prompt_label.setWordWrap(True)
         self.x_edit = QLineEdit()
         self.x_edit.setObjectName("x_edit")
         self.x_edit.setPlaceholderText(texts.INPUT_X)
-        self.x_edit.setMaximumWidth(90)
+        self.x_edit.setMaximumWidth(70)
         self.y_edit = QLineEdit()
         self.y_edit.setObjectName("y_edit")
         self.y_edit.setPlaceholderText(texts.INPUT_Y)
-        self.y_edit.setMaximumWidth(90)
+        self.y_edit.setMaximumWidth(70)
         self.input = QLineEdit()
         self.input.setObjectName("command_input")
-        self.input.setMinimumWidth(170)
+        self.input.setMinimumWidth(150)
         self.input.setToolTip(texts.INPUT_LINE_TIP)
         self.input.setPlaceholderText(texts.INPUT_PLACEHOLDER_POINT)
         # deutlich sichtbar: dicker Rahmen, gelb hinterlegt, wenn eine Zahl erwartet wird
@@ -183,11 +193,10 @@ class DrawPage(QWidget):
         self.input.returnPressed.connect(self.submit)
         self.x_edit.returnPressed.connect(self.submit_xy)
         self.y_edit.returnPressed.connect(self.submit_xy)
-        row.addWidget(self.prompt_label, 1)
-        row.addWidget(QLabel(texts.INPUT_CAPTION))
-        row.addWidget(self.input, 2)
+        row.addWidget(self.prompt_label)
+        row.addWidget(self.input, 1)
         row.addWidget(ok)
-        row.addSpacing(12)
+        row.addSpacing(6)
         row.addWidget(QLabel(texts.INPUT_X))
         row.addWidget(self.x_edit)
         row.addWidget(QLabel(texts.INPUT_Y))
@@ -202,6 +211,7 @@ class DrawPage(QWidget):
         return ToolContext(
             selection=[e.id for e in self.canvas.doc.entities if e.id in self.canvas.selected],
             keep_originals=self.keep_originals.isChecked(),
+            scale_locked=self.scale_locked.isChecked(),
             corner_radius=self.corner_radius.value(),
             doc=self.canvas.doc,
             layer=self.layer_id,
@@ -362,17 +372,25 @@ class DrawPage(QWidget):
     def _update_prompt(self) -> None:
         tool = self.canvas.tool
         if tool is None:
-            self.prompt_label.setText(texts.PROMPT_SELECT)
+            self.prompt_label.setText(f"<b>{texts.TOOL_SELECT}</b>")
+            self.prompt_label.setToolTip(texts.PROMPT_SELECT)
+            placeholder = texts.INPUT_PLACEHOLDER_SELECT
         else:
             tool.ctx.pick_tol = self.canvas.pick_tolerance()
-            self.prompt_label.setText(f"<b>{tool.title}</b>: {tool.prompt()}")
+            prompt = tool.prompt()
+            self.prompt_label.setText(f"<b>{tool.title}</b>")
+            self.prompt_label.setToolTip(f"{tool.title}: {prompt}")
+            kind = tool.expects()
+            example = {"number": texts.INPUT_EXAMPLE_NUMBER,
+                       "point": texts.INPUT_EXAMPLE_POINT}.get(str(kind), "")
+            placeholder = f"{prompt}{example}"
         # Erik (Video 22.12.): man sah nicht, wo der Eckenradius einzugeben ist.
         # Wartet der Befehl auf eine Zahl oder einen Text, leuchtet das Eingabefeld.
         kind = tool.expects() if tool is not None else None
         wants_typing = kind == "number"
         self.input.setProperty("wants", wants_typing)
-        self.input.setPlaceholderText(
-            texts.INPUT_PLACEHOLDER_NUMBER if wants_typing else texts.INPUT_PLACEHOLDER_POINT)
+        self.input.setPlaceholderText(placeholder)
+        self.input.setToolTip(placeholder if tool is not None else texts.INPUT_LINE_TIP)
         self.input.style().unpolish(self.input)
         self.input.style().polish(self.input)
         if wants_typing and self.isVisible():

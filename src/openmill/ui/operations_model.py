@@ -120,7 +120,18 @@ class OperationsModel(QObject):
             stepdown=min(abs(depth), self.store.tools[tool].max_stepdown)
             if tool in self.store.tools else abs(depth),
         )
-        return self.add(op)
+        return self.add(self.with_tool_side(op))
+
+    def with_tool_side(self, op: Operation) -> Operation:
+        """Kontur: festgelegte Frässeite der Geometrie übernehmen (NC-Pfade → Frässeite)."""
+        if op.type != "profile":
+            return op
+        doc = self.project.document
+        found = {doc.tool_side_of(g) for g in op.geometry}
+        if len(found) != 1 or None in found:
+            return op
+        side, direction = next(iter(found))  # type: ignore[misc]
+        return replace(op, side=side, direction=direction)
 
     def from_template(self, template: Template,
                       geometry: list[str]) -> tuple[list[Operation], list[float]]:
@@ -129,6 +140,7 @@ class OperationsModel(QObject):
         Gibt die neuen Bearbeitungen und die Durchmesser ohne passendes Werkzeug zurück.
         """
         ops, missing = apply_template(template, geometry, self.store.tools.values(), new_id)
+        ops = [self.with_tool_side(op) for op in ops]
         for op in ops:
             self.ops.append(op)
             self.compute(op.id)

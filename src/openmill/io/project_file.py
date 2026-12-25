@@ -188,6 +188,9 @@ def project_to_dict(project: Project) -> dict[str, Any]:
     depths = {k: _num(v) for k, v in project.document.state.depths if k in ids}
     if depths:
         data["depths"] = depths
+    sides = {k: [a, b] for k, a, b in project.document.state.tool_sides if k in ids}
+    if sides:
+        data["tool_sides"] = sides
     data["operations"] = [op_to_dict(op) for op in project.operations]
     return data
 
@@ -224,6 +227,8 @@ def project_from_dict(data: dict[str, Any]) -> Project:
         entities = tuple(entity_from_dict(e) for e in data.get("entities", []))
         depths = tuple(sorted((str(k), float(v)) for k, v in data.get("depths", {}).items()
                               if float(v) > 0))
+        tool_sides = tuple(sorted((str(k), str(v[0]), str(v[1]))
+                                  for k, v in data.get("tool_sides", {}).items()))
         bg_data = data.get("background_image")
         bg = None
         if bg_data is not None:
@@ -247,7 +252,8 @@ def project_from_dict(data: dict[str, Any]) -> Project:
     if len(set(ids)) != len(ids):
         raise ProjectFileError("Element-IDs sind nicht eindeutig.")
     known = set(ids)
-    doc.reset(DocState(doc.layers, entities, tuple(d for d in depths if d[0] in known)))
+    doc.reset(DocState(doc.layers, entities, tuple(d for d in depths if d[0] in known),
+                       tuple(t for t in tool_sides if t[0] in known)))
     try:
         operations = [op_from_dict(d) for d in data.get("operations", [])]
     except DataFileError as exc:

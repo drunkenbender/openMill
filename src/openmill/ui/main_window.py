@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTabWidget,
     QToolButton,
@@ -58,7 +59,7 @@ from openmill.cam.operations import Operation
 from openmill.cam.stock import stock_rect
 from openmill.cam.templates import Template, template_from_ops
 from openmill.core.document import Document, Layer
-from openmill.core.entities import with_layer
+from openmill.core.entities import is_closed, with_layer
 from openmill.core.units import new_id
 from openmill.core.vec import Vec2
 from openmill.io.dxf_io import DxfError, export_dxf, read_dxf
@@ -70,6 +71,7 @@ from openmill.ui.dialogs.depth_dialog import DepthDialog
 from openmill.ui.dialogs.operation_dialog import OperationDialog
 from openmill.ui.dialogs.shortcuts_dialog import ShortcutsDialog
 from openmill.ui.dialogs.template_dialog import TemplateDialog
+from openmill.ui.dialogs.tool_side_dialog import ToolSideDialog
 from openmill.ui.draw_page import DrawPage
 from openmill.ui.gcode_page import GcodePage
 from openmill.ui.icons import icon
@@ -221,7 +223,7 @@ class MainWindow(QMainWindow):
             "preview": self.print_preview, "options": self.edit_shortcuts,
             "quit": self.close, "example": self.open_example,
         }, self.project_info)
-        self.tabs.addTab(self.backstage, texts.PAGE_BACKSTAGE)
+        self.tabs.addTab(_scrollable(self.backstage), texts.PAGE_BACKSTAGE)
         self.tabs.setCurrentIndex(DRAW_TAB)  # Zeichnen ist der Hauptarbeitsplatz
         self.setCentralWidget(self.tabs)
 
@@ -245,7 +247,7 @@ class MainWindow(QMainWindow):
         # Unten Symbol und Name (Erik fand „Vorlagen“ ohne Namen nicht).
         self.side_tabs.setIconSize(QSize(18, 18))
         self.side_tabs.tabBar().setExpanding(True)
-        self.side_tabs.tabBar().setUsesScrollButtons(False)
+        self.side_tabs.tabBar().setUsesScrollButtons(True)  # schmales Fenster: blättern
         self.side_tabs.setStyleSheet("QTabBar::tab { padding: 4px 5px; }")
         for widget, key, name in (
             (layers_split, "layers", texts.DOCK_LAYERS),
@@ -261,7 +263,9 @@ class MainWindow(QMainWindow):
         self.dock_side = self._add_dock(
             texts.DOCK_SIDE, Qt.DockWidgetArea.LeftDockWidgetArea, self.side_tabs
         )
-        self.dock_side.setMinimumWidth(430)
+        # Startbreite 430 (alle Reiternamen lesbar), schmaler ziehen geht bis 300
+        self.dock_side.setMinimumWidth(300)
+        self.resizeDocks([self.dock_side], [430], Qt.Orientation.Horizontal)
         self.dock_operations = self.dock_layers = self.dock_side
         self.dock_properties = self._add_dock(
             texts.DOCK_PROPERTIES, Qt.DockWidgetArea.RightDockWidgetArea, self.properties_panel
@@ -293,7 +297,7 @@ class MainWindow(QMainWindow):
         dock = QDockWidget(title, self)
         dock.setObjectName(f"dock_{title}")  # nötig, damit saveState die Lage speichert
         dock.setWidget(widget)
-        dock.setMinimumWidth(240)
+        dock.setMinimumWidth(180)
         self.addDockWidget(area, dock)
         return dock
 
@@ -445,7 +449,6 @@ class MainWindow(QMainWindow):
             snap["auto"], snap["ortho"], snap["grid"], snap["end"], snap["middle"],
             snap["center"], snap["tangent"], snap["intersection"],
         ], "grp_snaps")
-        page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
         page.add_group(texts.RGROUP_LINES, g[texts.GROUP_LINE], "grp_lines")
         page.add_group(texts.RGROUP_ARCS, [Variants(texts.VAR_ARCS, g[texts.GROUP_ARC])],
                        "grp_arcs")
@@ -465,9 +468,16 @@ class MainWindow(QMainWindow):
         page.add_group(texts.RGROUP_EDIT, [self.undo_action, self.redo_action,
                                            self.delete_action, self.select_all_action],
                        "grp_edit")
+        # Erik (Video 3, 25.12.): Auswählen gehört hierher; Reihe unter Kopieren,
+        # Spiegelkopie unter Spiegeln; Skalieren mit Achsen-Schloss.
+        page.add_group(texts.RGROUP_SELECT, [dp.select_action], "grp_select")
         page.add_group(texts.RGROUP_MOVE, [
-            *(ta[k] for k in ("move", "copy", "rotate", "mirror", "scale")),
-            Small([ta["array"], ta["mirror_copy"]]),
+            ta["move"],
+            Variants(texts.VAR_COPY, [ta["copy"], ta["array"]]),
+            ta["rotate"],
+            Variants(texts.VAR_MIRROR, [ta["mirror"], ta["mirror_copy"]]),
+            ta["scale"],
+            Small([dp.scale_locked]),
         ], "grp_move")
         page.add_group(texts.RGROUP_BREAK, [
             *(ta[k] for k in ("split", "trim", "join", "fillet", "offset")),
@@ -515,6 +525,8 @@ class MainWindow(QMainWindow):
         page = r.add_page("nc", texts.RIBBON_NC)
         page.add_group(texts.RGROUP_TOOL, [
             nc("tools", texts.ACT_TOOL_DEFINE, texts.NC_TOOLS_TIP, self.show_tools),
+            # Erik (Video 3, 25.12.): Seite und Richtung der Kontur festlegen
+            nc("tool_side", texts.ACT_TOOL_SIDE, texts.ACT_TOOL_SIDE_TIP, self.edit_tool_side),
         ], "grp_tool")
         page.add_group(texts.RGROUP_MACHINING, [
             nc("templates", texts.ACT_STYLES, texts.NC_TEMPLATES_TIP, self.show_templates),
@@ -667,6 +679,34 @@ class MainWindow(QMainWindow):
     def selected_geometry(self) -> list[str]:
         """Gewählte Elemente der Zeichnung in Zeichnungsreihenfolge."""
         return [e.id for e in self.project.document.entities if e.id in self.canvas.selected]
+
+    def edit_tool_side(self) -> None:
+        """Frässeite und Richtung für die gewählten Geometrien festlegen."""
+        ids = self.selected_geometry()
+        if not ids:
+            self.statusBar().showMessage(texts.ACT_TOOL_SIDE_NONE, 8000)
+            self.draw_page.select_mode()
+            return
+        doc = self.project.document
+        closed = sum(1 for i in ids if is_closed(doc.find(i)))
+        current = {doc.tool_side_of(i) for i in ids}
+        dialog = ToolSideDialog(closed, len(ids) - closed,
+                                current.pop() if len(current) == 1 else None, self)
+        self.tool_side_dialog = dialog
+        if dialog.exec():
+            self.apply_tool_side(dialog.side(), dialog.direction())
+
+    def apply_tool_side(self, side: str, direction: str) -> None:
+        """Frässeite für die Auswahl übernehmen; passende Konturbearbeitungen ziehen mit."""
+        ids = self.selected_geometry()
+        if not ids:
+            return
+        self.project.document.set_tool_side(ids, side, direction)
+        for op in list(self.ops_model.ops):
+            if op.type == "profile" and set(op.geometry) <= set(ids):
+                self.ops_model.update(replace(op, side=side, direction=direction))
+        self.canvas.update()
+        self.statusBar().showMessage(texts.MSG_TOOL_SIDE_SET.format(count=len(ids)), 6000)
 
     def new_operation(self, kind: str) -> Operation | None:
         """Tasche/Kontur aus den gewählten Konturen anlegen und das Einstellfenster öffnen."""
@@ -980,6 +1020,10 @@ class MainWindow(QMainWindow):
         self.machine_warning.setStyleSheet(
             "background: #fff3b0; color: #5c4400; padding: 1px 6px; border-radius: 3px;"
         )
+        # lange Warnung darf das Fenster nicht breit halten (Erik: ließ sich nicht verkleinern)
+        self.machine_warning.setMinimumWidth(80)
+        self.machine_warning.setSizePolicy(QSizePolicy.Policy.Preferred,
+                                           QSizePolicy.Policy.Preferred)
         bar.addPermanentWidget(self.machine_warning)
         self.status_buttons: dict[str, QToolButton] = {}
         snaps = self.draw_page.snap_bar.actions_by_name
@@ -1178,7 +1222,8 @@ class MainWindow(QMainWindow):
             self.machine_warning.setText(
                 texts.MACHINE_STATUS_MISSING.format(name=machine.name, fields=", ".join(missing))
             )
-        self.machine_warning.setToolTip(texts.MACHINE_EDIT)
+        tip = self.machine_warning.text() + "\n" if missing else ""
+        self.machine_warning.setToolTip(tip + texts.MACHINE_EDIT)
 
     def _background_changed(self) -> None:
         """Bild oder Lage geändert: ins Projekt übernehmen und auch beim Zeichnen zeigen."""

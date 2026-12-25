@@ -69,6 +69,8 @@ class ToolContext:
     """Boolesche Operationen: Originale behalten statt ersetzen."""
     corner_radius: float = 0.0
     """Boolesche Operationen: Ecken des Ergebnisses abrunden (0 = aus)."""
+    scale_locked: bool = True
+    """Skalieren: ein Faktor für beide Achsen (sonst erst X, dann Y)."""
     """Gesperrt: @-Eingaben beziehen sich immer auf ``rel_zero``, sonst auf den letzten Punkt."""
 
 
@@ -84,6 +86,8 @@ class Step:
     """Nur bei Elementen: welche Elemente passen (z. B. nur Linien)."""
     integer: bool = False
     """Nur bei Zahlen: ganze Zahl verlangt."""
+    rubber: bool = True
+    """Gummiband vom letzten Punkt zum Mauszeiger zeigen (Skalieren: nein, Erik 25.12.)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +146,10 @@ class Tool:
     def preview(self, cursor: Vec2) -> list[Entity]:
         """Gummiband-Vorschau bei Mausposition ``cursor``."""
         return []
+
+    def preview_label(self, cursor: Vec2) -> tuple[Vec2, str] | None:
+        """Text an der Vorschau (z. B. Drehwinkel), None = keiner."""
+        return None
 
     # --- gemeinsame Hilfen ---------------------------------------------------
     def _relative_base(self) -> Vec2 | None:
@@ -322,7 +330,7 @@ class StepTool(Tool):
             return built.add if isinstance(built, Edit) else built
         # Zwischenschritt: Gummiband vom letzten Punkt zum Mauszeiger
         last = self.last_point
-        if last is not None and last.distance_to(cursor) > EPS:
+        if self.step.rubber and last is not None and last.distance_to(cursor) > EPS:
             return [Line("vorschau", self.ctx.layer, last, cursor)]
         return []
 

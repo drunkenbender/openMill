@@ -30,6 +30,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPaintEvent,
     QPen,
+    QPolygonF,
     QResizeEvent,
     QTransform,
     QWheelEvent,
@@ -77,6 +78,7 @@ COLOR_WINDOW = QColor(47, 125, 246, 40)  # Fenster links→rechts (blau)
 COLOR_CROSSING = QColor(90, 180, 90, 40)  # Fenster rechts→links (grün)
 COLOR_SNAP = QColor("#ff5cf0")
 COLOR_HOVER = QColor("#00e5ff")
+COLOR_TOOL_SIDE = QColor("#ff7043")
 """Element unter dem Mauszeiger (Vorschau, was ein Klick trifft)."""
 COLOR_REL_ZERO = QColor("#ffd54f")
 COLOR_OVERLAY = QColor("#00e676")
@@ -474,6 +476,7 @@ class Canvas(QWidget):
         self._paint_axes(p)
         self._paint_toolpaths(p)
         self._paint_entities(p)
+        self._paint_tool_sides(p)
         self._paint_rel_zero(p)
         self._paint_overlay(p)
         self._paint_preview(p)
@@ -576,12 +579,48 @@ class Canvas(QWidget):
             p.drawRect(QRectF(sx - GRIP_PX, sy - GRIP_PX, 2 * GRIP_PX, 2 * GRIP_PX))
         p.setBrush(Qt.BrushStyle.NoBrush)
 
+    def _paint_tool_sides(self, p: QPainter) -> None:
+        """Pfeil für festgelegte Frässeite: liegt auf der Fräserseite, zeigt die Richtung."""
+        state = self.doc.state.tool_sides
+        if not state:
+            return
+        sides = {k: (a, b) for k, a, b in state}
+        p.setPen(QPen(COLOR_TOOL_SIDE, 2.0))
+        p.setBrush(COLOR_TOOL_SIDE)
+        for e in self.doc.visible_entities():
+            if e.id not in sides:
+                continue
+            marker = tool_side_marker(e, *sides[e.id])
+            if marker is None:
+                continue
+            mid, travel, normal = marker
+            sx, sy = self.view.to_screen(mid)
+            # Bildschirm: Y nach unten
+            t = QPointF(travel.x, -travel.y)
+            n = QPointF(normal.x, -normal.y)
+            base = QPointF(sx, sy) + n * 12
+            tip = base + t * 11
+            tail = base - t * 11
+            p.drawLine(tail, tip)
+            left = tip - t * 7 + QPointF(-t.y(), t.x()) * 4
+            right = tip - t * 7 - QPointF(-t.y(), t.x()) * 4
+            p.drawPolygon(QPolygonF([tip, left, right]))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+
     def _paint_preview(self, p: QPainter) -> None:
         if self.tool is None or self.cursor_world is None:
             return
         p.setPen(QPen(COLOR_PREVIEW, 1.4, Qt.PenStyle.DashLine))
         for e in self.tool.preview(self.cursor_world):
             p.drawPath(self._path(e))
+        label = self.tool.preview_label(self.cursor_world)
+        if label is not None:
+            sx, sy = self.view.to_screen(label[0])
+            p.setPen(QPen(COLOR_PREVIEW))
+            font = p.font()
+            font.setBold(True)
+            p.setFont(font)
+            p.drawText(QPointF(sx + 14, sy + 24), label[1])
 
     def _paint_band(self, p: QPainter) -> None:
         if self._press_at is None or self._band_to is None:
@@ -754,6 +793,46 @@ def snap_name(kind: SnapMode) -> str:
         if mode == kind:
             return texts.SNAP_NAMES[key]
     return ""
+
+
+def tool_side_marker(e: Entity, side: str, direction: str) -> tuple[Vec2, Vec2, Vec2] | None:
+    """(Mitte des längsten Stücks, Fahrtrichtung, Richtung zur Fräserseite) für den Pfeil."""
+    segs = segments_of(e)
+    if not segs:
+        return None
+    s = max(segs, key=lambda x: x.length())
+    total = s.length()
+    if total <= 1e-9:
+        return None
+    mid = s.point_at_length(total / 2)
+    if s.is_arc:
+        radial = (mid - s.center).normalized()
+        tangent = radial.perp_left() if s.sweep_rad > 0 else -radial.perp_left()
+    else:
+        tangent = (s.end - s.start).normalized()
+    left = tangent.perp_left()
+    closed = segs[0].start.distance_to(segs[-1].end) < 1e-6
+    if closed:
+        pts = [x.start for x in segs]
+        area = sum(a.cross(b) for a, b in zip(pts, pts[1:] + pts[:1], strict=True)) / 2
+        ccw = area > 0
+        if side in ("left", "right"):
+            side = "inside" if (side == "left") == ccw else "outside"
+        if side == "on":
+            want_ccw = ccw if direction == "climb" else not ccw
+        else:
+            want_ccw = (side == "inside") == (direction == "climb")
+        forward = want_ccw == ccw
+        inside_dir = left if ccw else -left
+        normal = {"inside": inside_dir, "outside": -inside_dir}.get(side, Vec2(0, 0))
+    else:
+        if side in ("left", "right"):
+            forward = (side == "left") == (direction == "climb")
+            normal = left if side == "left" else -left
+        else:
+            forward = direction == "climb"
+            normal = Vec2(0, 0)
+    return mid, tangent if forward else -tangent, normal
 
 
 def _dist(a: QPointF, b: QPointF) -> float:
