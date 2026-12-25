@@ -155,6 +155,8 @@ class Canvas(QWidget):
         """Fräsbahnen zum Anzeigen (M7): Vorschub durchgezogen, Eilgang gestrichelt."""
         self.hover_id: str | None = None
         self.hover_ids: set[str] = set()
+        self.scale_override: float | None = None
+        """Pixel pro mm der 3D-Ansicht, solange dort gearbeitet wird (Fang-/Pickradius)."""
         """Element unter dem Zeiger samt allen damit verbundenen (Erik, 24.12.)."""
         """Element unter dem Mauszeiger, wird sofort andersfarbig gezeigt."""
         self.gradient = True
@@ -205,6 +207,8 @@ class Canvas(QWidget):
 
     def pick_tolerance(self) -> float:
         """Fangradius in mm beim aktuellen Zoom."""
+        if self.scale_override:
+            return PICK_PX / self.scale_override
         return self.view.px_to_mm(PICK_PX)
 
     # --- Auswahl -----------------------------------------------------------------
@@ -280,12 +284,12 @@ class Canvas(QWidget):
             entities,
             src.modes(),
             SNAP_PX,
-            self.view.scale,
+            self.scale_override or self.view.scale,
             src.restrict(),
             base,
             middle_divisions=src.divisions.value(),
             distance=src.distance.value(),
-            grid=grid_step(self.view.scale),
+            grid=grid_step(self.scale_override or self.view.scale),
         )
         return self.snap_result.point
 

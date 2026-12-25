@@ -16,7 +16,7 @@ from typing import Any
 from openmill.cam.datafiles import DataFileError
 
 OP_TYPES = ("profile", "pocket")
-SIDES = ("outside", "inside", "on")
+SIDES = ("outside", "inside", "on", "left", "right")
 DIRECTIONS = ("climb", "conventional")
 ENTRY_TYPES = ("plunge", "ramp", "helix")
 LEAD_TYPES = ("none", "arc", "tangent", "perpendicular")

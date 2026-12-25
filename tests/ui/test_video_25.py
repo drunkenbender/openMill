@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QPoint, QSettings
+from PySide6.QtCore import QPoint, QSettings, Qt
 from pytestqt.qtbot import QtBot
 
 from openmill.core.construct import rectangle
@@ -119,8 +119,8 @@ def test_view_3d_shows_drawing_as_wireframe_with_depth(window: MainWindow) -> No
     window.view3d_action.trigger()
     assert not dp.is_3d()
     window.view3d_action.trigger()
-    dp.start_tool("line_2p")  # Zeichenbefehl: zurück in 2D
-    assert not dp.is_3d() and not window.view3d_action.isChecked()
+    dp.start_tool("line_2p")  # Erik (Video 2): Befehle laufen auch in 3D
+    assert dp.is_3d() and window.view3d_action.isChecked()
     dp.escape()
 
 
@@ -151,3 +151,57 @@ def test_backstage_shows_preview_at_once(window: MainWindow, tmp_path: Path) -> 
     pm = bs.preview.pixmap()
     assert pm is not None and not pm.isNull()  # ohne Überfahren schon da
     assert "teil.omp" in bs.file_info.text()
+
+
+def test_line_chain_closes_to_one_contour(window: MainWindow) -> None:
+    """Erik (25.12., Video 2): ein geschlossener Linienzug gehört zusammen."""
+    dp = window.draw_page
+    doc = window.project.document
+    dp.start_tool("line_2p")
+    for pt in ("0,0", "100,0", "100,50", "0,50", "0,0"):
+        dp.input.setText(pt)
+        dp.submit()
+    assert len(doc.entities) == 1
+    e = doc.entities[0]
+    assert isinstance(e, Polyline) and e.closed
+    doc.undo()  # ein Schritt zurück: letzte Linie weg, Rest wieder einzeln
+    assert len(doc.entities) == 3
+    dp.escape()
+
+
+def test_new_stock_has_zero_bottom_left(window: MainWindow) -> None:
+    """Erik (25.12.): Werkstücknullpunkt links unten wie an der Maschine."""
+    assert window.project.stock.origin == "bottom_left"
+    assert window.canvas.stock_rect == (Vec2(0, 0), Vec2(420, 300))
+
+
+def test_edit_in_3d_view(window: MainWindow, qtbot: QtBot) -> None:
+    """Erik (25.12., Video 2): beim Verschieben in 3D bleiben."""
+    doc = window.project.document
+    r = rectangle(Vec2(10, 10), Vec2(60, 40), "L1")
+    doc.add(r)
+    window.set_3d(True)
+    dp = window.draw_page
+    wv = dp.wire_view
+    wv.resize(800, 600)
+    wv.grab()
+    # Ebene Z 0: Hin- und Rückrechnung stimmt
+    project = wv.projector(wv.lines())
+    for x, y in ((10, 10), (200, 150)):
+        back = wv.to_plane(project((x, y, 0.0)))
+        assert back is not None and back.distance_to(Vec2(x, y)) < 1e-6
+    # anklicken wählt aus
+    p = project((35, 10, 0.0))
+    qtbot.mouseClick(wv, Qt.MouseButton.LeftButton, pos=QPoint(round(p.x()), round(p.y())))
+    assert window.canvas.selected == {r.id}
+    window.ribbon.setCurrentIndex(window.ribbon.index_of("edit"))
+    dp.start_tool("move")
+    assert dp.is_3d()  # bleibt 3D
+    for x, y in ((10, 10), (110, 10)):
+        q = project((x, y, 0.0))
+        qtbot.mouseClick(wv, Qt.MouseButton.LeftButton, pos=QPoint(round(q.x()), round(q.y())))
+    moved = doc.entities[0]
+    assert isinstance(moved, Polyline)
+    xs = [v[0].x for v in moved.vertices]
+    assert abs(min(xs) - 110) < 1.0
+    dp.escape()

@@ -23,15 +23,16 @@ Bildschirm testen. Die Zeichenfläche ruft nur ``click``, ``enter_text``,
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from openmill.core.construct import polyline
+from openmill.core.contours import contour_of
 from openmill.core.coords import eval_number, parse_point
 from openmill.core.document import Document
-from openmill.core.entities import Entity, Line, Polyline
+from openmill.core.entities import Arc, Entity, Line, Polyline
 from openmill.core.selection import pick
-from openmill.core.units import EPS
+from openmill.core.units import EPS, new_id
 from openmill.core.vec import ORIGIN, Vec2
 from openmill.ui import texts
 
@@ -169,7 +170,29 @@ class Tool:
         with doc.transaction(self.title):
             for e in new:
                 doc.add(e)
-        self.ctx.message(texts.MSG_CREATED.format(what=self.title))
+            closed = _close_chains(doc, [e.id for e in new if isinstance(e, (Line, Arc))])
+        self.ctx.message(texts.MSG_CLOSED if closed else texts.MSG_CREATED.format(what=self.title))
+
+
+def _close_chains(doc: Document, ids: list[str]) -> bool:
+    """Schließt eine neue Linie eine Kette aus Linien/Bögen, wird daraus eine
+    geschlossene Kontur (ein Element). Erik (25.12.): „Das gehört zusammen.“"""
+    done = False
+    for eid in ids:
+        if eid not in {e.id for e in doc.entities}:
+            continue
+        found = contour_of(doc.entities, eid)
+        if found is None:
+            continue
+        contour, sources = found
+        parts = [doc.find(i) for i in sources]
+        if len(parts) < 2 or not all(isinstance(p, (Line, Arc)) for p in parts):
+            continue
+        if len({p.layer for p in parts}) != 1:
+            continue
+        doc.replace(sources, [replace(contour, id=new_id(), layer=parts[0].layer)])
+        done = True
+    return done
 
 
 class StepTool(Tool):

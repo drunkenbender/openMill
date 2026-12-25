@@ -108,11 +108,12 @@ def test_machine_warning_in_status_bar(window: MainWindow, tmp_path: Path) -> No
 
 def test_stock_frame_follows_fields(window: MainWindow) -> None:
     page = window.project_page
-    assert window.canvas.stock_rect == (Vec2(0, -300), Vec2(420, 0))
+    # Erik (25.12.): Nullpunkt wie an der Maschine links unten
+    assert window.canvas.stock_rect == (Vec2(0, 0), Vec2(420, 300))
     page.length.setValue(500.0)
-    page.origin.setCurrentIndex(page.origin.findData("bottom_left"))
+    page.origin.setCurrentIndex(page.origin.findData("top_left"))
     assert window.project.stock.size[0] == 500.0
-    assert window.canvas.stock_rect == (Vec2(0, 0), Vec2(500, 300))
+    assert window.canvas.stock_rect == (Vec2(0, -300), Vec2(500, 0))
     assert window.is_modified()
 
 

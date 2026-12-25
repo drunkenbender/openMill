@@ -25,7 +25,7 @@ def window(qtbot: QtBot, tmp_path: Path) -> Iterator[MainWindow]:
     yield w
 
 
-def add_pocket(w: MainWindow, x: float = 20, y: float = -80, size: float = 50) -> str:
+def add_pocket(w: MainWindow, x: float = 20, y: float = 30, size: float = 50) -> str:
     sq = rectangle(Vec2(x, y), Vec2(x + size, y + size), w.draw_page.layer_id)
     w.project.document.add(sq)
     w.canvas.set_selection({sq.id})
@@ -115,7 +115,7 @@ def test_open_file_with_problem_and_click_warning(window: MainWindow, tmp_path: 
     path = tmp_path / "fehler.anc"
     path.write_bytes(
         b"N10 G53 G71\r\nN20 T1 D10\r\nN30 M03 S11000\r\nN40 G00 Z10\r\n"
-        b"N50 G00 X50 Y-50\r\nN60 G00 Z-3\r\nN70 G00 X120\r\nN80 G00 Z10\r\nN90 M30\r\n"
+        b"N50 G00 X50 Y50\r\nN60 G00 Z-3\r\nN70 G00 X120\r\nN80 G00 Z10\r\nN90 M30\r\n"
     )
     page = window.simulation_page
     page.load_file(path)

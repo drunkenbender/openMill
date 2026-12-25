@@ -486,8 +486,7 @@ class MainWindow(QMainWindow):
             nc("zoom_out", texts.ACT_ZOOM_OUT, texts.ACT_ZOOM_OUT, lambda: self.zoom(1 / 1.5)),
         ], "grp_current_view")
         # Erik (25.12.): „3D“ zeigt die Konstruktion selbst räumlich, nicht die Simulation
-        self.view3d_action = nc("drawing3d", texts.ACT_3D, texts.ACT_3D_TIP, self.set_3d,
-                                "view3d")
+        self.view3d_action = nc("drawing3d", texts.ACT_3D, texts.ACT_3D_TIP, self.set_3d)
         self.view3d_action.setCheckable(True)
         page.add_group(texts.RGROUP_SCREEN, [self.view3d_action], "grp_screen")
         self.gradient_action = nc("gradient", texts.ACT_GRADIENT, texts.ACT_GRADIENT_TIP,
@@ -619,8 +618,6 @@ class MainWindow(QMainWindow):
         """Zeichenbefehl gewählt: Zeichnung zeigen (Reiter bleibt, wenn er schon passt)."""
         if self.tabs.currentIndex() != DRAW_TAB:
             self.tabs.setCurrentIndex(DRAW_TAB)
-        if self.draw_page.is_3d():  # gezeichnet wird in 2D
-            self.set_3d(False)
 
     def _set_toolbar_text(self, on: bool) -> None:
         """Beschriftung unter den großen Symbolen (wie alphaCAM) oder nur Symbole."""

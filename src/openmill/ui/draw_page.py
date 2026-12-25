@@ -74,7 +74,7 @@ class DrawPage(QWidget):
         grid.addWidget(self.ruler_y, 1, 0)
         grid.addWidget(self.canvas, 1, 1)
         # Ansicht → 3D: dieselbe Zeichnung als Drahtmodell
-        self.wire_view = WireView3D(lambda: self.canvas.doc)
+        self.wire_view = WireView3D(self.canvas)
         self.view_stack = QStackedWidget()
         self.view_stack.addWidget(drawing)
         self.view_stack.addWidget(self.wire_view)

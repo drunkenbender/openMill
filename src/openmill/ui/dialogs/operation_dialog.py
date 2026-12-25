@@ -345,10 +345,29 @@ class OperationDialog(QDialog):
         form.addRow(texts.OP_DIRECTION, self.direction)
         if self.op.type == "profile":
             form.addRow(texts.OP_SIDE, self._watched(self.side, "side"))
+            # Erik (25.12.): Umlaufsinn sichtbar machen (Uhrzeigersinn ↔ Gleich-/Gegenlauf)
+            self.side.currentIndexChanged.connect(self._update_direction_names)
+            self.direction_hint = QLabel()
+            self.direction_hint.setObjectName("op_direction_hint")
+            self.direction_hint.setWordWrap(True)
+            self.direction_hint.setStyleSheet("color: #6b7280")
+            form.addRow("", self.direction_hint)
         self.general_plan = PlanDiagram()
         self.general_plan.set_kind(self.op.type)
         self._watch.focused.connect(self.general_plan.set_highlight)
         return self._with_picture(form, self.general_plan)
+
+    def _update_direction_names(self) -> None:
+        """Fräsrichtung mit Umlaufsinn beschriften, passend zur gewählten Seite."""
+        side = str(self.side.currentData())
+        for i in range(self.direction.count()):
+            key = str(self.direction.itemData(i))
+            sense = texts.DIRECTION_SENSE.get((side, key))
+            name = texts.DIRECTION_NAMES[key]
+            self.direction.setItemText(i, f"{name} – {sense}" if sense else name)
+        hint = texts.SIDE_HINTS.get(side, "")
+        if hasattr(self, "direction_hint"):
+            self.direction_hint.setText(hint)
 
     def _heights_tab(self) -> QWidget:
         form = QFormLayout()
@@ -416,6 +435,7 @@ class OperationDialog(QDialog):
         self.geometry_label.setText(texts.OP_GEOMETRY_COUNT.format(count=len(op.geometry)))
         _set(self.direction, op.direction)
         _set(self.side, op.side)
+        self._update_direction_names()
         self.safe_z.setValue(op.safe_z)
         self.clearance.setValue(op.clearance)
         self.depth_spin.setValue(op.depth)

@@ -511,7 +511,29 @@ MACHINE_SAVED = "Maschine „{name}“ gespeichert."
 
 # --- M7: Bearbeitungen -----------------------------------------------------------
 OP_TYPE_NAMES = {"profile": "Kontur", "pocket": "Tasche"}
-SIDE_NAMES = {"outside": "außen", "inside": "innen", "on": "auf der Linie"}
+SIDE_NAMES = {"outside": "außen (geschlossene Kontur)", "inside": "innen (geschlossene Kontur)",
+              "on": "auf der Linie", "left": "links (offene Linie)",
+              "right": "rechts (offene Linie)"}
+DIRECTION_SENSE = {
+    ("outside", "climb"): "im Uhrzeigersinn",
+    ("outside", "conventional"): "gegen den Uhrzeigersinn",
+    ("inside", "climb"): "gegen den Uhrzeigersinn",
+    ("inside", "conventional"): "im Uhrzeigersinn",
+    ("left", "climb"): "in Zeichenrichtung",
+    ("left", "conventional"): "gegen die Zeichenrichtung",
+    ("right", "climb"): "gegen die Zeichenrichtung",
+    ("right", "conventional"): "in Zeichenrichtung",
+    ("on", "climb"): "in Zeichenrichtung",
+    ("on", "conventional"): "gegen die Zeichenrichtung",
+}
+"""Umlaufsinn je Seite und Fräsrichtung (rechtslaufende Spindel)."""
+SIDE_HINTS = {
+    "outside": "Fräser fährt außen um die Kontur, z. B. Teil oder Inlay ausschneiden.",
+    "inside": "Fräser fährt innen an der Kontur entlang.",
+    "on": "Werkzeugmitte genau auf der Linie (z. B. Gravur, Nut).",
+    "left": "Offene Linie: Fräser links neben der Linie (in Zeichenrichtung gesehen).",
+    "right": "Offene Linie: Fräser rechts neben der Linie (in Zeichenrichtung gesehen).",
+}
 DIRECTION_NAMES = {"climb": "Gleichlauf", "conventional": "Gegenlauf"}
 ENTRY_NAMES = {"helix": "Helix", "ramp": "Rampe", "plunge": "senkrecht"}
 LEAD_NAMES = {"arc": "Bogen", "tangent": "tangential", "perpendicular": "senkrecht",
@@ -927,3 +949,4 @@ ACT_DEPTH_NONE = "Erst Geometrien anklicken, dann „Tiefe“ wählen."
 RGROUP_DEPTH = "Z-Ausdehnung"
 DEPTH_TITLE = "Tiefe festlegen"
 DEPTH_LABEL = "Tiefe für {count} Geometrie(n) nach unten:"
+MSG_CLOSED = "Kontur geschlossen: die Linien sind jetzt ein Element."

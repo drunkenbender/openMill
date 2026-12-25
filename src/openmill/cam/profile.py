@@ -37,7 +37,7 @@ from openmill.cam.toolpath import (
 )
 from openmill.cam.tools import CuttingData, Tool
 from openmill.core.entities import Polyline, Segment, polyline_from_segments
-from openmill.core.offset import offset
+from openmill.core.offset import offset, offset_open
 from openmill.core.polygon import contains, signed_area
 from openmill.core.units import EPS
 from openmill.core.vec import Vec2
@@ -53,12 +53,29 @@ def profile_paths(op: Operation, contours: list[Polyline], tool: Tool) -> tuple[
     paths: list[tuple[list[Segment], bool]] = []
     warnings: list[str] = []
     for contour in contours:
-        if op.side == "on" or not contour.closed:
-            if op.side != "on":
-                warnings.append("Offene Kontur: Sie wird auf der Linie gefräst.")
+        side = op.side
+        if contour.closed and side in ("left", "right"):
+            # links/rechts an geschlossener Kontur: bezogen auf die Zeichenrichtung
+            ccw = signed_area(contour) > 0
+            side = "inside" if (side == "left") == ccw else "outside"
+        if not contour.closed and side in ("left", "right"):
+            # Erik (25.12.): offene Linie links oder rechts davon fräsen.
+            # Rechtslaufende Spindel: Werkzeug links der Fahrtrichtung = Gleichlauf.
+            segs = offset_open(contour.segments(), dist if side == "left" else -dist)
+            if not segs:
+                warnings.append("Die Linie ist zu kurz für das Werkzeug.")
+                continue
+            forward = (side == "left") == (op.direction == "climb")
+            paths.append((segs if forward else _reverse(segs), False))
+            continue
+        if side == "on" or not contour.closed:
+            if side != "on":
+                warnings.append(
+                    "Offene Kontur: Sie wird auf der Linie gefräst "
+                    "(für eine Seite „links“ oder „rechts“ wählen).")
             rings = [contour]
         else:
-            rings = offset([contour], dist if op.side == "outside" else -dist)
+            rings = offset([contour], dist if side == "outside" else -dist)
             if not rings:
                 warnings.append(
                     f"Eine Kontur ist zu klein für das Werkzeug Ø{tool.diameter:g} und fällt weg."
@@ -69,10 +86,10 @@ def profile_paths(op: Operation, contours: list[Polyline], tool: Tool) -> tuple[
                 paths.append((segs if op.direction == "climb" else _reverse(segs), False))
                 continue
             ccw = signed_area(ring) > 0
-            if op.side == "on":
+            if side == "on":
                 want_ccw = ccw if op.direction == "climb" else not ccw
             else:
-                want_ccw = (op.side == "inside") == (op.direction == "climb")
+                want_ccw = (side == "inside") == (op.direction == "climb")
             if want_ccw != ccw:
                 segs = _reverse(segs)
             paths.append((_start_on_longest_line(segs), True))

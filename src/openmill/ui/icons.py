@@ -103,6 +103,7 @@ ICONS: dict[str, str] = {
     "operations": "openmill/operations",
     "background": "openmill/background",
     "view3d": "openmill/view3d",
+    "drawing3d": "openmill/drawing3d",
     "image_load": "openmill/image_load",
     # 0.9.3: Menüband nach Eriks Liste, Datei-Seite, Simulation
     "delete": "openmill/delete",

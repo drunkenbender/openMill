@@ -126,6 +126,13 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.10 (Erik, zweites Video 25.12.2026): Ein geschlossener Linienzug aus
+Linien wird automatisch ein Element. Neue Rohteile haben den Nullpunkt links
+unten (wie an der Maschine). In der 3D-Ansicht lässt sich weiterarbeiten
+(wählen, verschieben, zeichnen; mittlere Maustaste dreht). Kontur: Seite außen,
+innen, auf der Linie oder bei offenen Linien links/rechts; die Fräsrichtung
+zeigt den Umlaufsinn (Uhrzeigersinn) an.
+
 Ab 0.9.9 (Erik, Video 25.12.2026): Lineale oben (X) und links (Y) mit Marker für
 die Mausposition. Vereinigen, Differenz, Schnitt und XOR: erst alle Konturen
 anklicken, rechte Maustaste rechnet (auch mehr als zwei). Geometrie → „Tiefe“

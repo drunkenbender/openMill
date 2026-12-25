@@ -25,7 +25,7 @@ class Stock:
 
     type: str = "box"
     size: tuple[float, float, float] = (420.0, 300.0, 35.0)
-    origin: str = "top_left"
+    origin: str = "bottom_left"
     material: str = "MDF"
 
     @property

@@ -208,7 +208,7 @@ def project_from_dict(data: dict[str, Any]) -> Project:
         stock = Stock(
             type=str(st.get("type", "box")),
             size=(float(size[0]), float(size[1]), float(size[2])),
-            origin=str(st.get("origin", "top_left")),
+            origin=str(st.get("origin", "bottom_left")),
             material=str(st.get("material", "MDF")),
         )
         layers = tuple(
