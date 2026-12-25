@@ -16,6 +16,7 @@ im Projekt (ab M7).
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -260,6 +261,8 @@ def project_from_dict(data: dict[str, Any]) -> Project:
         operations = [op_from_dict(d) for d in data.get("operations", [])]
     except DataFileError as exc:
         raise ProjectFileError(str(exc)) from None
+    except TypeError as exc:
+        raise ProjectFileError(f"Projektdatei fehlerhaft: {exc}") from None
 
     return Project(
         name=str(data.get("name", "")),
@@ -284,8 +287,26 @@ def dumps(project: Project) -> str:
 
 
 def save_project(path: Path, project: Project) -> None:
-    """Projekt speichern (UTF-8, Zeilenende ``\\n``)."""
-    path.write_text(dumps(project), encoding="utf-8", newline="\n")
+    """Projekt speichern (UTF-8, Zeilenende ``\\n``).
+
+    Erst eine Hilfsdatei schreiben, dann umbenennen: Bricht das Speichern ab
+    (Strom weg, Platte voll), bleibt die bisherige Datei unversehrt.
+    """
+    text = dumps(project)
+    target = path.resolve()  # Verknüpfungen erhalten
+    tmp = target.with_name(target.name + ".tmp")
+    try:
+        with tmp.open("w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            tmp.replace(target)
+        except PermissionError:
+            # Windows: OneDrive oder Virenscanner hält die Datei kurz fest
+            target.write_text(text, encoding="utf-8", newline="\n")
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def load_project(path: Path) -> Project:
@@ -296,6 +317,8 @@ def load_project(path: Path) -> Project:
         raise ProjectFileError(
             f"Projektdatei ist kein gültiges JSON (Zeile {exc.lineno}): {exc.msg}"
         ) from None
+    except UnicodeDecodeError:
+        raise ProjectFileError("Das ist keine OpenMill-Projektdatei (kein Text).") from None
     if not isinstance(data, dict):
         raise ProjectFileError("Projektdatei hat nicht den erwarteten Aufbau.")
     return project_from_dict(data)

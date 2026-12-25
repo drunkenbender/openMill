@@ -126,6 +126,13 @@ Unten Eingabezeile, Fangleiste und Statusleiste mit RASTER/ORTHO/AUTO und X/Y.
 Das Element unter dem Mauszeiger leuchtet türkis auf, bevor man klickt.
 Wartet ein Befehl auf eine Zahl (z. B. Eckenradius), leuchtet das Eingabefeld gelb.
 
+Ab 0.9.15 (Code-Durchsicht, 25.12.2026): Winzige Bogenstücke werden im G-Code
+als Gerade geschrieben (vorher konnte daraus ein Vollkreis werden). Skalieren mit
+verschiedenen Werten für X und Y macht aus Kreisen und Bögen echte Ellipsen (aus
+Bögen). Projekte werden sicher gespeichert (Hilfsdatei, dann umbenennen). „G-Code
+speichern“ nimmt immer den aktuellen Stand, ein anderes Projekt bekommt seinen
+eigenen Programmnamen. „Projekt einfügen“ übernimmt Tiefen und Frässeiten.
+
 Ab 0.9.14 (Erik, sechstes Video 25.12.2026): Das Kreismenü legt die Befehle
 des gewählten Reiters als Ringe aus Segmenten (Symbol + Kurzname) rund um die
 Reiter. Auch die Tasche zeigt keine Fräsrichtung mehr. „Maschine & Rohteil“

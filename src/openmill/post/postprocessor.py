@@ -37,6 +37,7 @@ from openmill.cam.toolpath import (
     Toolpath,
 )
 from openmill.cam.tools import Tool
+from openmill.core.units import EPS
 
 TEMPLATE_DIR = Path(__file__).with_name("templates")
 DEFAULT_POST = "haas_alphacam.j2"
@@ -192,8 +193,13 @@ class _Writer:
         sy = self.s.y if self.s.y is not None else m.y
         sz = self.s.z if self.s.z is not None else m.z
         if self.f(sx) == self.f(m.x) and self.f(sy) == self.f(m.y):
-            # Vollkreis: in zwei Halbkreise teilen (sonst mehrdeutig).
             cx, cy = sx + m.i, sy + m.j
+            if _is_tiny_arc(sx, sy, m):
+                # Winziges Bogenstück, dessen Enden gerundet zusammenfallen: Als G02/G03
+                # geschrieben führe die Maschine einen ganzen Kreis durchs Werkstück.
+                self.linear(Linear(m.x, m.y, m.z, m.feed))
+                return
+            # Vollkreis: in zwei Halbkreise teilen (sonst mehrdeutig).
             mx, my = 2 * cx - sx, 2 * cy - sy
             if math.hypot(m.i, m.j) < 10 ** -self.post.decimals:
                 return
@@ -288,6 +294,15 @@ class _Writer:
             self.coolant(m)
         elif isinstance(m, Comment):
             pass  # Das Format der Werkstatt hat keine Kommentare.
+
+
+def _is_tiny_arc(sx: float, sy: float, m: ArcXY) -> bool:
+    """Kurzes Bogenstück (kein Vollkreis), obwohl Anfang und Ende fast gleich sind."""
+    if math.hypot(m.x - sx, m.y - sy) < EPS / 10:
+        return False  # Anfang = Ende: Vollkreis
+    cx, cy = sx + m.i, sy + m.j
+    turn = math.atan2(m.y - cy, m.x - cx) - math.atan2(sy - cy, sx - cx)
+    return (-turn if m.cw else turn) % (2 * math.pi) < math.pi
 
 
 def number_lines(lines: list[str], post: Post) -> list[str]:

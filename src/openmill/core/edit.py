@@ -19,6 +19,7 @@ import itertools
 import math
 from dataclasses import dataclass, replace
 
+from openmill.core.arcfit import fit_arcs
 from openmill.core.contours import build_contours
 from openmill.core.entities import (
     Arc,
@@ -38,6 +39,7 @@ from openmill.core.intersect import (
     line_line,
     on_segment,
 )
+from openmill.core.polygon import linearize, ring_to_polyline
 from openmill.core.units import EPS, new_id, normalize_angle
 from openmill.core.vec import Vec2
 
@@ -64,6 +66,14 @@ class Affine2:
     def det(self) -> float:
         """Determinante; < 0 heißt gespiegelt."""
         return self.a * self.d - self.b * self.c
+
+    @property
+    def keeps_circles(self) -> bool:
+        """True, wenn Kreise Kreise bleiben (nicht in X und Y verschieden skaliert)."""
+        size = max(abs(self.a), abs(self.b), abs(self.c), abs(self.d))
+        across = self.a * self.b + self.c * self.d
+        diff = self.a**2 + self.c**2 - self.b**2 - self.d**2
+        return max(abs(across), abs(diff)) <= 1e-9 * size * size
 
     @staticmethod
     def translate(dx: float, dy: float) -> Affine2:
@@ -111,11 +121,27 @@ class Affine2:
         return Affine2(a, b, b, d, p1.x - a * p1.x - b * p1.y, p1.y - b * p1.x - d * p1.y)
 
 
+def _transform_as_polyline(e: Entity, m: Affine2, tol: float = 0.01) -> Entity:
+    """Element mit Bögen ungleich skalieren: Punktfolge abbilden, Bögen neu einpassen."""
+    stretch = max(math.hypot(m.a, m.c), math.hypot(m.b, m.d), 1.0)
+    pts = [m.apply(p) for p in linearize(e, tol / 4 / stretch)]
+    if _closed(e):
+        ring = ring_to_polyline(pts, e.layer, tol)
+        if ring is None:
+            raise ValueError("Beim Skalieren bliebe nichts übrig.")
+        return replace(ring, id=e.id)
+    return polyline_from_segments(e.id, e.layer, fit_arcs(pts, tol), closed=False)
+
+
 def transform(e: Entity, m: Affine2) -> Entity:
-    """Element abbilden (verschieben, drehen, spiegeln, gleichmäßig skalieren).
+    """Element abbilden (verschieben, drehen, spiegeln, skalieren).
 
     ID und Ebene bleiben erhalten. Beim Spiegeln wechselt die Bogenrichtung.
+    Werden X und Y verschieden skaliert, wird aus Kreisen und Bögen eine
+    Polylinie (Ellipse aus Bögen, Abweichung höchstens etwa 0,01 mm).
     """
+    if not m.keeps_circles and any(s.is_arc for s in segments_of(e)):
+        return _transform_as_polyline(e, m)
     k = math.sqrt(abs(m.det))
     flip = m.det < 0
     match e:

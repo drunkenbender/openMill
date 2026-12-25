@@ -1005,13 +1005,20 @@ class MainWindow(QMainWindow):
         names = {layer.id: layer.name for layer in other.document.layers}
         with doc.transaction(texts.TITLE_INSERT_PROJECT):
             by_name = {layer.name: layer.id for layer in doc.layers}
+            sides = {k: (a, b) for k, a, b in other.document.state.tool_sides}
+            depths = dict(other.document.state.depths)
             for e in other.document.entities:
                 lname = names.get(e.layer, e.layer)
                 if lname not in by_name:
                     layer = Layer(new_id(), lname)
                     doc.add_layer(layer)
                     by_name[lname] = layer.id
-                doc.add(replace(with_layer(e, by_name[lname]), id=new_id()))
+                new = replace(with_layer(e, by_name[lname]), id=new_id())
+                doc.add(new)
+                if e.id in depths:
+                    doc.set_depth([new.id], depths[e.id])
+                if e.id in sides:
+                    doc.set_tool_side([new.id], *sides[e.id])
         count = len(other.document.entities)
         self.statusBar().showMessage(texts.MSG_INSERTED.format(count=count, name=path.name), 6000)
         return count
@@ -1372,10 +1379,13 @@ class MainWindow(QMainWindow):
         self._show_stock()
         self._show_machine_warning()
         self._extra_modified = False
+        self.gcode_page.reset()
         self.vectorize_page.canvas.zoom_all()
         self.layers_panel.set_document(project.document)
         self.canvas.zoom_all()
         self._doc_changed()
+        if self.tabs.currentIndex() == GCODE_TAB:
+            self.gcode_page.generate()
 
     def _ask_save(self) -> bool:
         """Bei Änderungen fragen. False = Vorgang abbrechen."""
